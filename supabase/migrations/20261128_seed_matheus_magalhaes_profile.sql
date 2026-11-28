@@ -13,3 +13,20 @@ set
   image_url = null,
   image_source_url = null
 where lower(trim(player_name)) in ('matheus magalhães', 'matheus magalhaes');
+
+
+-- Sincroniza também um lote aberto desse atleta, caso já esteja em disputa.
+update public.auction_lots l
+set
+  last_club = p.last_club,
+  last_club_country = p.last_club_country,
+  last_club_season = p.last_club_season,
+  peak_career = p.peak_career,
+  peak_season = p.peak_season,
+  profile_source_url = p.profile_source_url,
+  image_url = p.image_url,
+  image_source_url = p.image_source_url
+from public.player_catalog p
+where l.player_id = p.id
+  and lower(trim(p.player_name)) in ('matheus magalhães', 'matheus magalhaes')
+  and l.status = 'open';
