@@ -104,8 +104,6 @@ update public.player_catalog
 set last_club='Sporting CP',
     last_club_country='Portugal',
     last_club_season='2026/27',
-    peak_career='Temporada 2023/24: realizou 11 partidas pelo CD Feirense na Liga Portugal.',
-    peak_season='2023/24',
     profile_source_url='https://www.ligaportugal.pt/jogador/77515/diego-calai/20262027/303'
 where id='br-0019-diegocalai';
 
