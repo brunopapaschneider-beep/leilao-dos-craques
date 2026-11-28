@@ -85,6 +85,9 @@ export default function App() {
 
   const participant = useMemo(() => participants.find(p => p.id === profile?.participant_id), [participants, profile]);
   const isHost = participant?.is_host === true;
+  const drawTurnParticipantId = room?.draw_turn_participant_id || participants[0]?.id;
+  const isMyDrawTurn = participant?.id === drawTurnParticipantId;
+  const drawTurnName = participants.find(p => p.id === drawTurnParticipantId)?.display_name || "Jogador 1";
   const highest = bids.length ? bids[bids.length - 1] : null;
   const personalIncrement = Math.max(1, Math.trunc(Number(increment) || 1));
   const nextBid = lot ? (lot.current_winner ? Number(lot.current_bid) + (myProxy?.mode === "manual" ? 1 : personalIncrement) : Number(lot.starting_bid)) : 0;
@@ -256,6 +259,7 @@ export default function App() {
   }
 
   async function openLot() {
+    if (!isMyDrawTurn) return setMessage(`A vez de sortear é de ${drawTurnName}.`);
     if (allBudgetsExhausted) return setMessage("Os dois orçamentos foram encerrados. Use o preenchimento aleatório dos elencos.");
     await runRpc("open_random_auction_lot", {});
   }
@@ -354,7 +358,7 @@ export default function App() {
             <h3>Histórico de lances</h3><div className="bid-list">{bids.slice().reverse().map((b,i)=><div className="bid-row" key={b.id}><span>{participants.find(p=>p.id===b.participant_id)?.display_name || "Participante"}</span><b>{money(b.amount)}</b></div>)}{!bids.length && <small>Nenhum lance registrado.</small>}</div>
           </> : <div className="empty"><Trophy size={28}/><p>Quando o primeiro jogador for colocado em disputa, ele aparecerá aqui.</p></div>}
         </article>
-        {isHost && <article className="panel draw-panel"><p className="eyebrow">CONTROLE DO LEILOEIRO</p><h3>{completionReady ? "Completar elenco pendente" : "Próximo lote automático"}</h3><p>{completionReady ? "Como um participante já completou 23 jogadores ou os dois saldos acabaram, os jogadores brasileiros restantes serão atribuídos aleatoriamente, sem custo, somente a quem ainda tiver vagas." : "O sistema sorteia um craque ainda não utilizado. Quem estiver sem saldo só poderá desistir do lote; quem ainda tiver saldo poderá disputar normalmente."}</p><div className="draw-note"><Trophy size={18}/><span>{rosterCounts.map(p => p.display_name + ": " + p.rosterCount + "/23").join(" • ")}</span></div>{completionReady ? <button className="primary" disabled={busy} onClick={completeRostersRandomly}><Gavel size={17}/> Completar elencos aleatoriamente</button> : <button className="primary" disabled={busy || participants.length < 2 || !!lot || allBudgetsExhausted || oneRosterComplete} onClick={openLot}><Gavel size={17}/> Sortear próximo jogador</button>}</article>}
+        <article className="panel draw-panel"><p className="eyebrow">CONTROLE DO SORTEIO</p><h3>{completionReady ? "Completar elenco pendente" : "Próximo lote automático"}</h3><p>{completionReady ? "Os elencos precisam ser completados. O organizador poderá executar o preenchimento automático." : isMyDrawTurn ? "É sua vez! Você pode sortear o próximo atleta depois que a disputa atual for encerrada." : `A vez de sortear é de ${drawTurnName}. Depois, o sorteio passa para você.`}</p><div className="draw-note"><Trophy size={18}/><span>{rosterCounts.map(p => p.display_name + ": " + p.rosterCount + "/23").join(" • ")}</span></div>{completionReady ? (isHost ? <button className="primary" disabled={busy} onClick={completeRostersRandomly}><Gavel size={17}/> Completar elencos aleatoriamente</button> : <small>Aguardando o organizador completar os elencos.</small>) : <button className="primary" disabled={busy || !isMyDrawTurn || participants.length < 2 || !!lot || allBudgetsExhausted || oneRosterComplete} onClick={openLot}><Gavel size={17}/> {isMyDrawTurn ? "Sortear próximo jogador" : `Aguardando ${drawTurnName}`}</button>}</article>
         <MatchCenter supabase={supabase} roomId={profile.room_id} participant={participant} participants={participants} roster={roster} isHost={isHost} setMessage={setMessage} />
       </div>
       <aside className="side-col">
