@@ -54,7 +54,7 @@ create or replace function public.join_auction_room(
   p_code text, p_name text, p_budget numeric, p_limit numeric
 )
 returns jsonb
-language plpgsql security definer set search_path=public as $
+language plpgsql security definer set search_path=public as $$
 declare
   v_room public.rooms;
   v_part public.participants;
@@ -87,7 +87,7 @@ begin
     'budget', v_room.budget
   );
 end;
-$;
+$$;
 
 -- A coluna é adicionada sem apagar classificações já existentes no catálogo.
 alter table public.player_catalog
