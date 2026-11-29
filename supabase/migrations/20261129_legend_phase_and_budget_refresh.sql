@@ -47,6 +47,48 @@ begin
 end;
 $$;
 
+
+-- A entrada em salas antigas continua possível, mesmo com orçamentos legados.
+-- O teto privado inicial é limitado ao orçamento real da sala.
+create or replace function public.join_auction_room(
+  p_code text, p_name text, p_budget numeric, p_limit numeric
+)
+returns jsonb
+language plpgsql security definer set search_path=public as $
+declare
+  v_room public.rooms;
+  v_part public.participants;
+  v_limit numeric;
+begin
+  if auth.uid() is null then raise exception 'Faça login primeiro.'; end if;
+
+  select * into v_room
+  from public.rooms
+  where room_code = upper(trim(p_code)) and status = 'waiting'
+  for update;
+
+  if not found then raise exception 'Sala não encontrada ou já iniciada.'; end if;
+  if (select count(*) from public.participants where room_id = v_room.id) >= 2 then
+    raise exception 'Sala cheia.';
+  end if;
+  if p_name is null or length(trim(p_name)) < 2 or p_limit is null or p_limit <= 0 then
+    raise exception 'Dados inválidos: confira nome e teto individual.';
+  end if;
+
+  v_limit := least(p_limit, v_room.budget);
+
+  insert into public.participants(room_id, user_id, display_name, budget, max_bid)
+  values(v_room.id, auth.uid(), trim(p_name), v_room.budget, v_limit)
+  returning * into v_part;
+
+  return jsonb_build_object(
+    'room_id', v_room.id,
+    'participant_id', v_part.id,
+    'budget', v_room.budget
+  );
+end;
+$;
+
 -- A coluna é adicionada sem apagar classificações já existentes no catálogo.
 alter table public.player_catalog
   add column if not exists is_legend boolean;
@@ -130,7 +172,10 @@ as $$
 declare
   v_legend boolean;
   v_count integer;
+  v_exclude_id uuid;
 begin
+  if tg_op = 'UPDATE' then v_exclude_id := old.id; end if;
+
   select c.is_legend into v_legend
   from public.player_catalog c
   where lower(trim(c.player_name)) = lower(trim(new.player_name))
@@ -160,7 +205,7 @@ begin
   where r.room_id = new.room_id
     and r.participant_id = new.participant_id
     and r.is_legend
-    and (tg_op <> 'UPDATE' or r.id <> old.id);
+    and (v_exclude_id is null or r.id <> v_exclude_id);
 
   if v_count >= 3 then
     raise exception 'Limite atingido: cada participante pode contratar no máximo 3 lendas.';
