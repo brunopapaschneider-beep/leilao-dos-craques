@@ -124,6 +124,10 @@ alter table public.roster
   alter column is_legend set default false,
   alter column is_legend set not null;
 
+-- Remove temporariamente a trava caso uma execução anterior já a tenha instalado.
+-- A atualização abaixo também classifica elencos históricos, que podem ter mais de 3 lendas.
+drop trigger if exists trg_guard_legend_roster_limit on public.roster;
+
 -- Salas antigas que já tiveram lotes começam na fase normal; salas novas começam em lendas.
 alter table public.rooms add column if not exists auction_phase text;
 update public.rooms r
@@ -180,7 +184,17 @@ declare
   v_count integer;
   v_exclude_id uuid;
 begin
-  if tg_op = 'UPDATE' then v_exclude_id := old.id; end if;
+  if tg_op = 'UPDATE' then
+    v_exclude_id := old.id;
+    -- Preserva linhas lendárias históricas já existentes no mesmo elenco.
+    -- A trava vale para novas contratações, não para revalidar o passado.
+    if old.is_legend is true
+       and new.is_legend is true
+       and old.room_id = new.room_id
+       and old.participant_id = new.participant_id then
+      return new;
+    end if;
+  end if;
 
   select c.is_legend into v_legend
   from public.player_catalog c
