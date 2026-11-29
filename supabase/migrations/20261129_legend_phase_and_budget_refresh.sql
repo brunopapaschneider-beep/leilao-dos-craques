@@ -21,10 +21,10 @@ declare
   v_code text;
 begin
   if auth.uid() is null then raise exception 'Faça login primeiro.'; end if;
-  if length(trim(p_name)) < 2
-     or p_budget not in (250, 500, 750, 1000)
-     or p_increment <= 0
-     or p_player_limit <= 0
+  if p_name is null or length(trim(p_name)) < 2
+     or p_budget is null or p_budget not in (250, 500, 750, 1000)
+     or p_increment is null or p_increment <= 0
+     or p_player_limit is null or p_player_limit <= 0
      or p_player_limit > p_budget then
     raise exception 'Dados inválidos: confira nome, orçamento e teto individual.';
   end if;
@@ -103,6 +103,11 @@ update public.auction_lots l
 set is_legend = coalesce(c.is_legend, false)
 from public.player_catalog c
 where l.player_id = c.id;
+update public.auction_lots l
+set is_legend = c.is_legend
+from public.player_catalog c
+where lower(trim(l.player_name)) = lower(trim(c.player_name))
+  and l.player_id is null;
 update public.auction_lots set is_legend = false where is_legend is null;
 alter table public.auction_lots
   alter column is_legend set default false,
@@ -124,6 +129,7 @@ alter table public.rooms add column if not exists auction_phase text;
 update public.rooms r
 set auction_phase = case
   when exists (select 1 from public.auction_lots l where l.room_id = r.id)
+    or exists (select 1 from public.roster t where t.room_id = r.id)
     then 'players'
   else 'legends'
 end
