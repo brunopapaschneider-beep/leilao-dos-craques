@@ -265,12 +265,16 @@ export default function App() {
   async function openLot() {
     if (!isMyDrawTurn) return setMessage(`A vez de sortear é de ${drawTurnName}.`);
     if (allBudgetsExhausted) return setMessage("Os dois orçamentos foram encerrados. Use o preenchimento aleatório dos elencos.");
-    await runRpc("open_random_auction_lot", {});
+    await runRpc("open_random_auction_lot", {
+      p_participant_id: participant.id
+    });
   }
 
   async function completeRostersRandomly() {
     if (!isHost || !completionReady || lot) return;
-    await runRpc("fill_remaining_rosters_randomly", {});
+    await runRpc("fill_remaining_rosters_randomly", {
+      p_participant_id: participant.id
+    });
   }
 
   async function bid() {
