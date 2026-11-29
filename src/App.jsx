@@ -349,7 +349,7 @@ export default function App() {
             {lot.awaiting_response_from === participant?.id ? <div className="panel overbid-decision">
               <p className="eyebrow">DECISÃO NECESSÁRIA</p>
               <h3>Seu limite automático foi superado!</h3>
-              <p>O adversário cobriu seu máximo. Você pode continuar aumentando seu limite, seguir manualmente ou declinar da disputa.</p>
+              <p>{lot.is_legend && myLegendLimitReached ? "Você já contratou 3 lendas e não pode cobrir este lance. Você pode apenas declinar." : "O adversário cobriu seu máximo. Você pode continuar aumentando seu limite, seguir manualmente ou declinar da disputa."}</p>
               <label>Novo máximo automático (R$)</label>
               <input type="number" min={Number(lot.current_bid)+1} step="1" value={limit} onChange={e=>setLimit(e.target.value)}/>
               <div className="decision-actions">
