@@ -113,6 +113,9 @@ alter table public.auction_lots
   alter column is_legend set default false,
   alter column is_legend set not null;
 
+-- Desativa a trava antes do backfill: elencos históricos podem ter mais de 3 lendas.
+drop trigger if exists trg_guard_legend_roster_limit on public.roster;
+
 alter table public.roster
   add column if not exists is_legend boolean;
 update public.roster r
@@ -123,10 +126,6 @@ update public.roster set is_legend = false where is_legend is null;
 alter table public.roster
   alter column is_legend set default false,
   alter column is_legend set not null;
-
--- Remove temporariamente a trava caso uma execução anterior já a tenha instalado.
--- A atualização abaixo também classifica elencos históricos, que podem ter mais de 3 lendas.
-drop trigger if exists trg_guard_legend_roster_limit on public.roster;
 
 -- Salas antigas que já tiveram lotes começam na fase normal; salas novas começam em lendas.
 alter table public.rooms add column if not exists auction_phase text;
