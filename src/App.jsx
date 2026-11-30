@@ -88,7 +88,8 @@ export default function App() {
   const isHost = participant?.is_host === true;
   const normalDrawTurnParticipantId = room?.draw_turn_participant_id || participants[0]?.id;
   const activeRoster = useMemo(() => roster.filter(r => (r.roster_status || "active") === "active"), [roster]);
-  const legendsPhaseActive = room?.auction_phase !== "players";
+  const legendsPhaseActive = room?.auction_phase === "legends";
+  const legendsComplete = room?.auction_phase === "legends_complete";
   const legendCounts = participants.map(p => ({
     id: p.id,
     count: activeRoster.filter(r => r.participant_id === p.id && r.is_legend).length
@@ -112,8 +113,12 @@ export default function App() {
   const myLegendCount = activeRoster.filter(r => r.participant_id === participant?.id && r.is_legend).length;
   const myLegendLimitReached = myLegendCount >= 3;
   const bothLegendLimitsReached = legendCounts.length === 2 && legendCounts.every(p => p.count >= 3);
-  const effectiveAuctionPhase = room?.auction_phase === "players" || bothLegendLimitsReached ? "players" : "legends";
-  const auctionPhaseLabel = effectiveAuctionPhase === "players" ? "FASE DOS DEMAIS JOGADORES" : "FASE DAS LENDAS";
+  const effectiveAuctionPhase = room?.auction_phase || "legends";
+  const auctionPhaseLabel = effectiveAuctionPhase === "players"
+    ? "FASE DOS DEMAIS JOGADORES"
+    : legendsComplete || bothLegendLimitsReached
+      ? "LENDAS CONCLUÍDAS • AGUARDANDO CLUBES"
+      : "FASE DAS LENDAS";
   const allBudgetsExhausted = participants.length === 2 && rosterCounts.every(p => p.balance < 1);
   const oneRosterComplete = rosterCounts.some(p => p.rosterCount >= 23);
   const completionReady = !lot && rosterCounts.some(p => p.rosterCount < 23) && (allBudgetsExhausted || oneRosterComplete);
@@ -278,6 +283,7 @@ export default function App() {
   }
 
   async function openLot() {
+    if (legendsComplete || bothLegendLimitsReached) return setMessage("As seis lendas já foram contratadas. A fase está concluída e aguarda a implantação dos elencos dos clubes.");
     if (!isMyDrawTurn) return setMessage(effectiveAuctionPhase === "legends" && forcedLegendDrawerId ? `Somente ${drawTurnName} pode sortear enquanto completa as três lendas.` : `A vez de sortear é de ${drawTurnName}.`);
     if (allBudgetsExhausted) return setMessage("Os saldos disponíveis estão abaixo de R$ 1,00. Use o preenchimento automático dos elencos.");
     await runRpc("open_random_auction_lot", {
@@ -383,7 +389,7 @@ export default function App() {
             <h3>Histórico de lances</h3><div className="bid-list">{bids.slice().reverse().map((b,i)=><div className="bid-row" key={b.id}><span>{participants.find(p=>p.id===b.participant_id)?.display_name || "Participante"}</span><b>{money(b.amount)}</b></div>)}{!bids.length && <small>Nenhum lance registrado.</small>}</div>
           </> : <div className="empty"><Trophy size={28}/><p>Quando o primeiro jogador for colocado em disputa, ele aparecerá aqui.</p></div>}
         </article>
-        <article className="panel draw-panel"><p className="eyebrow">{auctionPhaseLabel} • CONTROLE DO SORTEIO</p><h3>{completionReady ? "Completar elenco pendente" : "Próximo lote automático"}</h3><p>{completionReady ? "Os elencos precisam ser completados. O organizador poderá executar o preenchimento automático." : forcedLegendDrawerId ? (isMyDrawTurn ? "Você é o único participante que ainda pode contratar lendas. Você controla os próximos sorteios até completar 3/3." : `${drawTurnName} é o único participante que ainda pode contratar lendas e controla os próximos sorteios.`) : isMyDrawTurn ? "É sua vez! Você pode sortear o próximo atleta depois que a disputa atual for encerrada." : `A vez de sortear é de ${drawTurnName}. Depois, o sorteio passa para você.`}</p><div className="draw-note"><Trophy size={18}/><span>{rosterCounts.map(p => p.display_name + ": " + p.rosterCount + "/23 (" + p.legendCount + "/3 lendas)").join(" • ")}</span></div>{completionReady ? (isHost ? <button className="primary" disabled={busy} onClick={completeRostersRandomly}><Gavel size={17}/> Completar elencos aleatoriamente</button> : <small>Aguardando o organizador completar os elencos.</small>) : <button className="primary" disabled={busy || !isMyDrawTurn || participants.length < 2 || !!lot || allBudgetsExhausted || oneRosterComplete} onClick={openLot}><Gavel size={17}/> {isMyDrawTurn ? "Sortear próximo jogador" : `Aguardando ${drawTurnName}`}</button>}</article>
+        <article className="panel draw-panel"><p className="eyebrow">{auctionPhaseLabel} • CONTROLE DO SORTEIO</p><h3>{completionReady ? "Completar elenco pendente" : "Próximo lote automático"}</h3><p>{completionReady ? "Os elencos precisam ser completados. O organizador poderá executar o preenchimento automático." : forcedLegendDrawerId ? (isMyDrawTurn ? "Você é o único participante que ainda pode contratar lendas. Você controla os próximos sorteios até completar 3/3." : `${drawTurnName} é o único participante que ainda pode contratar lendas e controla os próximos sorteios.`) : isMyDrawTurn ? "É sua vez! Você pode sortear o próximo atleta depois que a disputa atual for encerrada." : `A vez de sortear é de ${drawTurnName}. Depois, o sorteio passa para você.`}</p><div className="draw-note"><Trophy size={18}/><span>{rosterCounts.map(p => p.display_name + ": " + p.rosterCount + "/23 (" + p.legendCount + "/3 lendas)").join(" • ")}</span></div>{completionReady ? (isHost ? <button className="primary" disabled={busy} onClick={completeRostersRandomly}><Gavel size={17}/> Completar elencos aleatoriamente</button> : <small>Aguardando o organizador completar os elencos.</small>) : <button className="primary" disabled={busy || !isMyDrawTurn || participants.length < 2 || !!lot || allBudgetsExhausted || oneRosterComplete} onClick={openLot} disabled={legendsComplete || bothLegendLimitsReached}><Gavel size={17}/> {legendsComplete || bothLegendLimitsReached ? "Fase das lendas concluída" : isMyDrawTurn ? "Sortear próxima lenda" : `Aguardando ${drawTurnName}`}</button>}</article>
         <RosterMarket supabase={supabase} roomId={profile.room_id} participant={participant} participants={participants} roster={roster} lot={lot} busy={busy} setBusy={setBusy} setMessage={setMessage} onRefresh={()=>loadRoom(profile.room_id,profile.participant_id)} />
         <MatchCenter supabase={supabase} roomId={profile.room_id} participant={participant} participants={participants} roster={activeRoster} isHost={isHost} setMessage={setMessage} />
       </div>
