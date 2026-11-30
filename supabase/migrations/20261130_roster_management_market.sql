@@ -403,7 +403,7 @@ grant execute on function public.release_roster_player(uuid) to authenticated;
 
 
 -- Reposicao por escolha do catalogo: abre um lote normal para uma vaga do elenco.
-create or replace function public.open_replacement_auction_lot(p_player_id uuid)
+create or replace function public.open_replacement_auction_lot(p_player_id text)
 returns uuid
 language plpgsql
 security definer
@@ -489,7 +489,7 @@ begin
 end;
 $$;
 
-grant execute on function public.open_replacement_auction_lot(uuid) to authenticated;
+grant execute on function public.open_replacement_auction_lot(text) to authenticated;
 
 -- Os fluxos de lance tambem reconhecem o credito recebido em vendas e dispensas.
 create or replace function public.place_auction_bid(p_amount numeric)
