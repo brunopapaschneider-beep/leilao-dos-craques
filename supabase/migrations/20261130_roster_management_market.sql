@@ -528,7 +528,7 @@ begin
   v_min:=case when v_lot.current_winner is null then v_lot.starting_bid
               else v_lot.current_bid+greatest(1,ceil(v_room.increment)) end;
   if p_amount<v_min then raise exception 'Lance inválido. O próximo lance inteiro mínimo é %.',v_min; end if;
-  if p_amount>(v_part.budget-v_part.spent+v_part.market_credit+v_part.market_credit) then raise exception 'Saldo insuficiente.'; end if;
+  if p_amount>(v_part.budget-v_part.spent+v_part.market_credit) then raise exception 'Saldo insuficiente.'; end if;
 
   update public.auction_lots set current_bid=p_amount,current_winner=v_part.id where id=v_lot.id;
   insert into public.bids(lot_id,participant_id,amount) values(v_lot.id,v_part.id,p_amount);
@@ -542,7 +542,7 @@ begin
     if found and v_other_setting.bid_mode='automatic' then
       v_auto_price:=p_amount+v_other_setting.increment;
       if v_auto_price<=v_other_setting.max_bid
-         and v_auto_price<=(v_other.budget-v_other.spent+v_other.market_credit+v_other.market_credit) then
+         and v_auto_price<=(v_other.budget-v_other.spent+v_other.market_credit) then
         update public.auction_lots set current_bid=v_auto_price,current_winner=v_other.id where id=v_lot.id;
         insert into public.bids(lot_id,participant_id,amount) values(v_lot.id,v_other.id,v_auto_price);
         update public.participants set passed_lot_id=null where id=v_other.id;
