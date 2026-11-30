@@ -866,5 +866,207 @@ begin
 end;
 $;
 
+-- Transferencia entre participantes: valida ID, posicao, lendas e superestrelas antes de cobrar.
+create or replace function public.respond_player_sale_offer(
+  p_transaction_id uuid,
+  p_accept boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_buyer public.participants;
+  v_seller public.participants;
+  v_offer public.player_transactions;
+  v_roster public.roster;
+  v_room public.rooms;
+  v_credit_used numeric(12,2);
+  v_budget_used numeric(12,2);
+  v_balance numeric(12,2);
+  v_room_id uuid;
+  v_legend_count integer;
+  v_roster_count integer;
+begin
+  if auth.uid() is null then raise exception 'Faca login para responder a proposta.'; end if;
+
+  select pt.room_id into v_room_id
+  from public.player_transactions pt
+  join public.participants p on p.id = pt.buyer_id
+  where pt.id = p_transaction_id
+    and p.user_id = auth.uid()
+    and pt.transaction_type = 'sale'
+    and pt.status = 'pending';
+  if v_room_id is null then
+    raise exception 'Proposta inexistente, encerrada ou nao destinada a voce.';
+  end if;
+
+  select * into v_room from public.rooms where id = v_room_id for update;
+  if not found then raise exception 'Sala nao encontrada.'; end if;
+
+  select * into v_buyer
+  from public.participants
+  where user_id = auth.uid() and room_id = v_room_id
+  order by created_at desc
+  limit 1
+  for update;
+  if not found then raise exception 'Comprador nao encontrado.'; end if;
+
+  select * into v_offer
+  from public.player_transactions
+  where id = p_transaction_id
+    and room_id = v_buyer.room_id
+    and buyer_id = v_buyer.id
+    and transaction_type = 'sale'
+    and status = 'pending'
+  for update;
+  if not found then raise exception 'Proposta inexistente, encerrada ou nao destinada a voce.'; end if;
+
+  if not p_accept then
+    update public.player_transactions
+    set status = 'rejected', completed_at = now()
+    where id = v_offer.id;
+    return jsonb_build_object('accepted', false, 'status', 'rejected');
+  end if;
+
+  if v_room.match_state is not null
+     and coalesce(v_room.match_state->>'status','') = 'live' then
+    raise exception 'Finalize a partida antes de concluir a transferencia.';
+  end if;
+  if exists (select 1 from public.auction_lots where room_id=v_buyer.room_id and status='open') then
+    raise exception 'Finalize o leilao aberto antes de concluir a transferencia.';
+  end if;
+
+  select * into v_seller
+  from public.participants
+  where id = v_offer.seller_id and room_id = v_buyer.room_id
+  for update;
+  if not found then raise exception 'Vendedor nao encontrado.'; end if;
+
+  select * into v_roster
+  from public.roster
+  where id = v_offer.roster_id
+    and room_id = v_buyer.room_id
+    and participant_id = v_seller.id
+    and roster_status = 'active'
+  for update;
+  if not found then raise exception 'O jogador nao esta mais disponivel para venda.'; end if;
+
+  select count(*) into v_roster_count
+  from public.roster
+  where room_id = v_buyer.room_id
+    and participant_id = v_buyer.id
+    and roster_status = 'active';
+  if v_roster_count >= 23 then raise exception 'Seu elenco ja possui 23 jogadores.'; end if;
+
+  if exists (
+    select 1 from public.roster r
+    where r.room_id=v_buyer.room_id
+      and r.participant_id=v_buyer.id
+      and r.roster_status='active'
+      and (
+        (v_roster.player_id is not null and r.player_id=v_roster.player_id)
+        or (v_roster.player_id is null and r.player_id is null
+            and lower(trim(r.player_name))=lower(trim(v_roster.player_name)))
+      )
+  ) then
+    raise exception 'Voce ja possui este jogador no elenco ativo.';
+  end if;
+
+  if exists (
+    select 1 from (values
+      ('Goleiro',2),('Lateral-direito',2),('Zagueiro',4),
+      ('Lateral-esquerdo',2),('Volante',2),('Meio-campo',3),('Atacante',3)
+    ) as quota(position,required_count)
+    where (select count(*) from public.roster r
+      where r.room_id=v_buyer.room_id and r.participant_id=v_buyer.id
+        and r.roster_status='active' and r.position=quota.position) < quota.required_count
+  ) then
+    select count(*) into v_legend_count
+    from public.roster
+    where room_id = v_buyer.room_id
+      and participant_id = v_buyer.id
+      and roster_status = 'active'
+      and position = v_roster.position;
+    if v_legend_count >= case v_roster.position
+      when 'Goleiro' then 2 when 'Lateral-direito' then 2
+      when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
+      when 'Volante' then 2 when 'Meio-campo' then 3
+      when 'Atacante' then 3 else 0 end then
+      raise exception 'A transferencia deve preencher primeiro uma vaga da composicao principal.';
+    end if;
+  end if;
+
+  if v_roster.player_id is not null then
+    if not public.can_acquire_catalog_player(v_buyer.room_id,v_buyer.id,v_roster.player_id) then
+      raise exception 'Este jogador nao atende as vagas ou os limites do elenco comprador.';
+    end if;
+  elsif not public.can_add_roster_position(v_buyer.room_id,v_buyer.id,v_roster.position) then
+    raise exception 'Este jogador nao preenche uma vaga disponivel da composicao principal.';
+  end if;
+
+  if coalesce(v_roster.is_legend, false) then
+    select count(*) into v_legend_count
+    from public.roster
+    where room_id = v_buyer.room_id
+      and participant_id = v_buyer.id
+      and roster_status = 'active'
+      and is_legend;
+    if v_legend_count >= 3 then
+      raise exception 'O limite de tres lendas ja foi atingido.';
+    end if;
+  end if;
+
+  if coalesce(v_roster.is_superstar,false) then
+    select count(*) into v_legend_count
+    from public.roster
+    where room_id=v_buyer.room_id and participant_id=v_buyer.id
+      and roster_status='active' and is_superstar;
+    if v_legend_count>=3 then
+      raise exception 'O limite de tres superestrelas ja foi atingido.';
+    end if;
+  end if;
+
+  v_balance := v_buyer.budget - v_buyer.spent + v_buyer.market_credit;
+  if v_balance < v_offer.amount then
+    raise exception 'Saldo insuficiente para aceitar esta proposta.';
+  end if;
+
+  v_credit_used := least(v_buyer.market_credit, v_offer.amount);
+  v_budget_used := v_offer.amount - v_credit_used;
+
+  update public.participants
+  set market_credit = market_credit - v_credit_used,
+      spent = spent + v_budget_used
+  where id = v_buyer.id;
+
+  update public.participants
+  set market_credit = market_credit + v_offer.amount
+  where id = v_seller.id;
+
+  update public.roster
+  set participant_id = v_buyer.id,
+      winning_bid = v_offer.amount,
+      original_cost = v_offer.amount,
+      updated_at = now()
+  where id = v_roster.id;
+
+  update public.player_transactions
+  set status = 'accepted', completed_at = now()
+  where id = v_offer.id;
+
+  return jsonb_build_object(
+    'accepted', true,
+    'amount', v_offer.amount,
+    'buyer_id', v_buyer.id,
+    'seller_id', v_seller.id,
+    'roster_id', v_roster.id
+  );
+end;
+$;
+
+grant execute on function public.respond_player_sale_offer(uuid,boolean) to authenticated;
+
 notify pgrst,'reload schema';
 commit;
