@@ -193,7 +193,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path=public
-as $
+as $$
 declare
   v_room public.rooms;
 begin
@@ -211,7 +211,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists trg_guard_legend_catalog_roster on public.roster;
 create trigger trg_guard_legend_catalog_roster
@@ -223,7 +223,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path=public
-as $
+as $$
 begin
   if coalesce(old.legend_catalog_lock,false)
      and new.auction_phase='players'
@@ -232,7 +232,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists trg_guard_locked_room_phase_change on public.rooms;
 create trigger trg_guard_locked_room_phase_change
