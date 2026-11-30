@@ -48,6 +48,82 @@ create trigger trg_set_roster_original_cost
 before insert on public.roster
 for each row execute function public.set_roster_original_cost();
 
+-- Impede contratar ou transferir jogadores para posicoes excedentes
+-- enquanto ainda existir alguma vaga na composicao principal de 18 atletas.
+create or replace function public.guard_roster_position_quota()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_position_count integer;
+  v_required integer;
+  v_exclude_id uuid;
+begin
+  if coalesce(new.roster_status, 'active') <> 'active' then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' then
+    v_exclude_id := old.id;
+  end if;
+
+  -- Serializa alteracoes do mesmo elenco antes de contar as vagas.
+  perform 1
+  from public.participants p
+  where p.id = new.participant_id
+    and p.room_id = new.room_id
+  for update;
+  if not found then
+    raise exception 'Participante invalido para este elenco.';
+  end if;
+
+  if exists (
+    select 1
+    from (values
+      ('Goleiro',2),('Lateral-direito',2),('Zagueiro',4),
+      ('Lateral-esquerdo',2),('Volante',2),('Meio-campo',3),('Atacante',3)
+    ) as quota(position, required_count)
+    where (
+      select count(*)
+      from public.roster r
+      where r.room_id = new.room_id
+        and r.participant_id = new.participant_id
+        and coalesce(r.roster_status, 'active') = 'active'
+        and r.position = quota.position
+        and (v_exclude_id is null or r.id <> v_exclude_id)
+    ) < quota.required_count
+  ) then
+    v_required := case new.position
+      when 'Goleiro' then 2 when 'Lateral-direito' then 2
+      when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
+      when 'Volante' then 2 when 'Meio-campo' then 3
+      when 'Atacante' then 3 else 0 end;
+
+    select count(*) into v_position_count
+    from public.roster r
+    where r.room_id = new.room_id
+      and r.participant_id = new.participant_id
+      and coalesce(r.roster_status, 'active') = 'active'
+      and r.position = new.position
+      and (v_exclude_id is null or r.id <> v_exclude_id);
+
+    if v_required = 0 or v_position_count >= v_required then
+      raise exception 'Priorize as vagas pendentes da composicao principal antes de contratar reservas.';
+    end if;
+  end if;
+
+  return new;
+end;
+$;
+
+drop trigger if exists trg_guard_roster_position_quota on public.roster;
+create trigger trg_guard_roster_position_quota
+before insert or update of participant_id, position, roster_status
+on public.roster
+for each row execute function public.guard_roster_position_quota();
+
 create index if not exists idx_roster_active_participant
   on public.roster(room_id, participant_id, position)
   where roster_status = 'active';
@@ -1160,7 +1236,7 @@ begin
     select 1
     from public.participants p
     where p.room_id = v_host.room_id
-      and p.budget - p.spent + p.market_credit > 0
+      and p.budget - p.spent + p.market_credit >= 1
       and (select count(*) from public.roster r where r.participant_id = p.id and r.roster_status='active') < 23
   )
   and not exists (
@@ -1224,8 +1300,18 @@ begin
       raise exception 'Catálogo sem jogadores brasileiros não lendários suficientes para completar os dois elencos.';
     end if;
 
+    if coalesce(v_target.budget,0) - coalesce(v_target.spent,0) + coalesce(v_target.market_credit,0) < 1 then
+      raise exception 'Saldo insuficiente: cada jogador do preenchimento final custa R$ 1,00. Nenhuma alteracao foi aplicada.';
+    end if;
+
+    -- Consome primeiro o credito de mercado e depois o orcamento base.
+    update public.participants
+    set market_credit = market_credit - least(market_credit, 1),
+        spent = spent + greatest(0, 1 - market_credit)
+    where id = v_target.id;
+
     insert into public.roster(room_id, participant_id, player_name, position, winning_bid, is_legend)
-    values(v_host.room_id, v_target.id, v_player.player_name, v_player.position, 0, false);
+    values(v_host.room_id, v_target.id, v_player.player_name, v_player.position, 1, false);
     v_added := v_added + 1;
   end loop;
 
