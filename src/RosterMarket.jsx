@@ -16,6 +16,7 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
   const other=participants.find(p=>p.id!==participant?.id);
   const myOffers=offers.filter(o=>o.seller_id===participant?.id&&o.transaction_type==="sale");
   const incoming=offers.filter(o=>o.buyer_id===participant?.id&&o.status==="pending");
+  const myHistory=offers.filter(o=>o.seller_id===participant?.id||o.buyer_id===participant?.id);
   const available=Number(participant?.budget||0)-Number(participant?.spent||0)+Number(participant?.market_credit||0);
   const selected= myRoster.find(r=>r.id===salePlayer);
   const filteredCatalog=catalog.filter(p=>!search||p.player_name.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR"))||p.position.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR")));
@@ -109,5 +110,12 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
       <button className="secondary" disabled={busy||!!lot||!selectedPlayer||myRoster.length>=23} onClick={replace}>Abrir leilao de reposicao</button>
       <small>Vagas ativas: {myRoster.length}/23. A compra respeita o saldo e o limite de tres lendas.</small>
     </div>
+    {myHistory.length>0&&<div className="market-section">
+      <h4>Historico de movimentacoes</h4>
+      {myHistory.map(o=><div className="bid-row" key={o.id}>
+        <span>{o.transaction_type==="release"?"Dispensa":"Venda"} • {roster.find(r=>r.id===o.roster_id)?.player_name||"Jogador"}<small>{statusLabel[o.status]||o.status} • {new Date(o.created_at).toLocaleString("pt-BR")}</small></span>
+        <b>{money(o.amount)}</b>
+      </div>)}
+    </div>}
   </article>;
 }
