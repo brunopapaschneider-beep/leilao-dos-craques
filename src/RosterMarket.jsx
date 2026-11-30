@@ -14,7 +14,7 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
   const activeRoster=useMemo(()=>roster.filter(r=>(r.roster_status||"active")==="active"),[roster]);
   const myRoster=activeRoster.filter(r=>r.participant_id===participant?.id);
   const other=participants.find(p=>p.id!==participant?.id);
-  const myOffers=offers.filter(o=>o.seller_id===participant?.id);
+  const myOffers=offers.filter(o=>o.seller_id===participant?.id&&o.transaction_type==="sale");
   const incoming=offers.filter(o=>o.buyer_id===participant?.id&&o.status==="pending");
   const available=Number(participant?.budget||0)-Number(participant?.spent||0)+Number(participant?.market_credit||0);
   const selected= myRoster.find(r=>r.id===salePlayer);
