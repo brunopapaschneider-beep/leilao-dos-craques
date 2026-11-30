@@ -497,6 +497,12 @@ begin
   order by created_at desc limit 1;
   if not found then raise exception 'Participante nao encontrado.'; end if;
   select * into v_room from public.rooms where id=v_part.room_id for update;
+  if (select count(*) from public.participants where room_id=v_part.room_id) <> 2 then
+    raise exception 'A sala precisa ter exatamente dois participantes.';
+  end if;
+  if v_part.budget-v_part.spent+v_part.market_credit <= 0 then
+    raise exception 'Saldo insuficiente para abrir um leilao de reposicao.';
+  end if;
   if v_room.match_state is not null
      and coalesce(v_room.match_state->>'status','') = 'live' then
     raise exception 'Finalize a partida antes de abrir uma reposicao.';
@@ -842,7 +848,7 @@ begin
       raise exception 'Voce esta com o maior lance; aguarde o adversario passar ou cobrir.';
     end if;
     update public.auction_lots
-    set status='sold',closed_at=now()
+    set status='sold',closed_at=now(),awaiting_response_from=null,awaiting_response_at=null
     where id=v_lot.id;
     update public.participants
     set market_credit=market_credit-least(market_credit,v_lot.current_bid),
