@@ -22,7 +22,7 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
 
   async function loadMarket(){
     const {data,error}=await supabase.from("player_transactions").select("id,roster_id,transaction_type,seller_id,buyer_id,amount,status,created_at,completed_at").eq("room_id",roomId).order("created_at",{ascending:false}).limit(100);
-    if(error){setMessage(error.message);return;}
+    if(error){setMessage(error.message);return false;}
     setOffers(data||[]);
   }
   async function loadCatalog(){
@@ -81,7 +81,7 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
       <label>Preco solicitado (R$)</label>
       <input type="number" min="1" step="1" value={askingPrice} onChange={e=>setAskingPrice(e.target.value)} placeholder="Defina seu preco"/>
       <button className="secondary" disabled={busy||!salePlayer||!askingPrice||!other} onClick={createOffer}>Enviar proposta ao adversario</button>
-      {myOffers.length>0&&<div className="market-transactions"><b>Minhas propostas</b>{myOffers.map(o=><div className="bid-row" key={o.id}><span>{roster.find(r=>r.id===o.roster_id)?.player_name||"Jogador"}<small>{statusLabel[o.status]||o.status}</small></span><b>{money(o.amount)}</b></div>)}</div>}
+      {myOffers.length>0&&<div className="market-transactions"><b>Minhas propostas</b>{myOffers.map(o=><div className="bid-row" key={o.id}><span>{roster.find(r=>r.id===o.roster_id)?.player_name||"Jogador"}<small>{statusLabel[o.status]||o.status}</small></span><b>{money(o.amount)}</b>{o.status==="pending"&&<button className="danger" disabled={busy} onClick={()=>cancel(o.id)}>Cancelar</button>}</div>)}</div>}
     </div>
     {incoming.length>0&&<div className="market-section">
       <h4><ArrowLeftRight size={17}/> Propostas recebidas</h4>
