@@ -34,14 +34,14 @@ create or replace function public.set_roster_original_cost()
 returns trigger
 language plpgsql
 set search_path = public
-as $
+as $$
 begin
   if new.original_cost is null then
     new.original_cost := coalesce(new.winning_bid,0);
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists trg_set_roster_original_cost on public.roster;
 create trigger trg_set_roster_original_cost
@@ -352,7 +352,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_room_id uuid;
   v_room public.rooms;
@@ -383,7 +383,7 @@ begin
   where id=v_offer.id;
   return jsonb_build_object('cancelled',true,'transaction_id',v_offer.id);
 end;
-$;
+$$;
 
 -- Dispensa: devolve 100% do custo original como credito de mercado.
 create or replace function public.release_roster_player(p_roster_id uuid)
