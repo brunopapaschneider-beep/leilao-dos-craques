@@ -24,16 +24,52 @@ const FORMATIONS=["4-4-2","4-3-3","3-5-2","4-2-3-1"];
 const avg=xs=>xs.length?xs.reduce((n,p)=>n+Number(p.rating||75),0)/xs.length:75;
 const teamName=t=>t?.participant?.display_name||"Equipe";
 
+const SQUAD_TOTALS = {
+ Goleiro:3,
+ "Lateral-direito":3,
+ Zagueiro:4,
+ "Lateral-esquerdo":3,
+ Volante:3,
+ "Meio-campo":2,
+ Atacante:5
+};
+const STARTER_NEEDS = [
+ ["Goleiro",1],
+ ["Lateral-direito",1],
+ ["Zagueiro",2],
+ ["Lateral-esquerdo",1],
+ ["Volante",2],
+ ["Meio-campo",1],
+ ["Atacante",3]
+];
+
+function hasValidSquadComposition(teamRoster){
+ if(teamRoster.length!==23)return false;
+ return Object.entries(SQUAD_TOTALS).every(([position,total])=>
+  teamRoster.filter(p=>p.position===position).length===total
+ );
+}
+
 function makeLineup(teamRoster){
- const needs=[["Goleiro",1],["Lateral-direito",1],["Zagueiro",2],["Lateral-esquerdo",1],["Volante",1],["Meio-campo",3],["Atacante",2]];
  const used=new Set(),starters=[];
- needs.forEach(([position,count])=>teamRoster.filter(p=>p.position===position&&!used.has(p.id)).sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).slice(0,count).forEach(p=>{used.add(p.id);starters.push({...p,fatigue:0});}));
- if(starters.length<11)teamRoster.filter(p=>!used.has(p.id)).sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).slice(0,11-starters.length).forEach(p=>{used.add(p.id);starters.push({...p,fatigue:0});});
+ STARTER_NEEDS.forEach(([position,count])=>
+  teamRoster
+   .filter(p=>p.position===position&&!used.has(p.id))
+   .sort((a,b)=>Number(b.rating||75)-Number(a.rating||75))
+   .slice(0,count)
+   .forEach(p=>{used.add(p.id);starters.push({...p,fatigue:0});})
+ );
  const remaining=teamRoster.filter(p=>!used.has(p.id));
- const reserveKeeper=remaining.filter(p=>p.position==="Goleiro").sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).slice(0,1);
- const reserveIds=new Set(reserveKeeper.map(p=>p.id));
- const otherReserves=remaining.filter(p=>!reserveIds.has(p.id)).sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).slice(0,5-reserveKeeper.length);
- const bench=[...reserveKeeper,...otherReserves].map(p=>({...p,fatigue:0}));
+ const reserveKeepers=remaining
+  .filter(p=>p.position==="Goleiro")
+  .sort((a,b)=>Number(b.rating||75)-Number(a.rating||75))
+  .slice(0,2);
+ const reserveIds=new Set(reserveKeepers.map(p=>p.id));
+ const otherReserves=remaining
+  .filter(p=>!reserveIds.has(p.id))
+  .sort((a,b)=>Number(b.rating||75)-Number(a.rating||75))
+  .slice(0,12-reserveKeepers.length);
+ const bench=[...reserveKeepers,...otherReserves].map(p=>({...p,fatigue:0}));
  return {starters,bench};
 }
 function newTeam(participant,teamRoster){
@@ -46,7 +82,7 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
  const series=roomMatch.match_series||current?.series||null,seriesActive=!!series?.active;
  const myTeam=current?.teams?.[participant?.id],editableTeam=outgoing||myTeam;
  const readyMap=current?.ready||{},myReady=!!readyMap[participant?.id],otherReady=!!readyMap[participants.find(p=>p.id!==participant?.id)?.id];
- const ready=participants.length===2&&participants.every(p=>roster.filter(r=>r.participant_id===p.id).length===23);
+ const ready=participants.length===2&&participants.every(p=>hasValidSquadComposition(roster.filter(r=>r.participant_id===p.id)));
  const wins=useMemo(()=>Object.fromEntries(participants.map(p=>[p.id,history.filter(h=>h.winner_id===p.id).length])),[history,participants]);
  const canStartBest=participants.length===2&&participants.every(p=>(wins[p.id]||0)>0);
 
