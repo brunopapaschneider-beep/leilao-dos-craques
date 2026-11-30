@@ -358,24 +358,23 @@ begin
   v_turn:=v_room.draw_turn_participant_id;
   if v_phase='legends' then
     if v_part_legends>=3 and v_other_legends>=3 then
-      v_phase:='players';
-    else
-      select count(*),(array_agg(p.id order by p.created_at,p.id))[1]
-      into v_remaining_count,v_remaining_id
-      from public.participants p
-      where p.room_id=v_part.room_id
-        and (select count(*) from public.roster r where r.room_id=p.room_id
-          and r.participant_id=p.id and r.is_legend and coalesce(r.roster_status,'active')='active')<3;
-      if v_remaining_count=1 then
-        if v_part.id<>v_remaining_id then
-          raise exception 'Somente quem ainda precisa completar tres lendas pode sortear.';
-        end if;
-      else
-        if v_turn is null then
-          select id into v_turn from public.participants where room_id=v_part.room_id order by created_at,id limit 1;
-        end if;
-        if v_part.id<>v_turn then raise exception 'Ainda nao e sua vez de sortear.'; end if;
+      raise exception 'As seis lendas foram contratadas. Aguardando a implantacao dos clubes.';
+    end if;
+    select count(*),(array_agg(p.id order by p.created_at,p.id))[1]
+    into v_remaining_count,v_remaining_id
+    from public.participants p
+    where p.room_id=v_part.room_id
+      and (select count(*) from public.roster r where r.room_id=p.room_id
+        and r.participant_id=p.id and r.is_legend and coalesce(r.roster_status,'active')='active')<3;
+    if v_remaining_count=1 then
+      if v_part.id<>v_remaining_id then
+        raise exception 'Somente quem ainda precisa completar tres lendas pode sortear.';
       end if;
+    else
+      if v_turn is null then
+        select id into v_turn from public.participants where room_id=v_part.room_id order by created_at,id limit 1;
+      end if;
+      if v_part.id<>v_turn then raise exception 'Ainda nao e sua vez de sortear.'; end if;
     end if;
   elsif v_phase='players' then
     if v_turn is null then
