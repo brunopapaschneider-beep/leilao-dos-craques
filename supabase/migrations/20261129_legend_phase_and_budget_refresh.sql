@@ -31,6 +31,24 @@ create policy "participants read own lot proxy settings"
 revoke all on public.lot_proxy_settings from anon, authenticated;
 grant select on public.lot_proxy_settings to authenticated;
 
+-- Orçamento persistido por sala. Preserva o valor histórico dos participantes.
+alter table public.rooms
+  add column if not exists budget numeric(12,2);
+
+update public.rooms r
+set budget = coalesce(
+  (select p.budget from public.participants p
+   where p.room_id = r.id and p.is_host
+   order by p.created_at limit 1),
+  (select max(p.budget) from public.participants p where p.room_id = r.id),
+  1000
+)
+where r.budget is null;
+
+alter table public.rooms
+  alter column budget set default 250,
+  alter column budget set not null;
+
 -- Orçamentos: preserva valores de salas antigas, mas novas salas só aceitam a lista atual.
 alter table public.rooms alter column budget set default 250;
 alter table public.participants alter column budget set default 250;
