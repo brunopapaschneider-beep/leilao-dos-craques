@@ -1278,7 +1278,7 @@ begin
     where p.room_id = v_host.room_id
       and (select count(*) from public.roster r where r.participant_id = p.id and r.roster_status='active') >= 23
   ) then
-    raise exception 'O preenchimento aleatório só começa quando os dois saldos estiverem zerados ou um elenco já estiver completo.';
+    raise exception 'O preenchimento aleatório só começa quando ambos os saldos forem inferiores a R$ 1,00 ou um elenco já estiver completo.';
   end if;
 
   update public.rooms set auction_phase = 'players' where id = v_host.room_id;
