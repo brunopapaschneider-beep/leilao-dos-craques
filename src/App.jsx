@@ -114,7 +114,7 @@ export default function App() {
   const bothLegendLimitsReached = legendCounts.length === 2 && legendCounts.every(p => p.count >= 3);
   const effectiveAuctionPhase = room?.auction_phase === "players" || bothLegendLimitsReached ? "players" : "legends";
   const auctionPhaseLabel = effectiveAuctionPhase === "players" ? "FASE DOS DEMAIS JOGADORES" : "FASE DAS LENDAS";
-  const allBudgetsExhausted = participants.length === 2 && rosterCounts.every(p => p.balance <= 0);
+  const allBudgetsExhausted = participants.length === 2 && rosterCounts.every(p => p.balance < 1);
   const oneRosterComplete = rosterCounts.some(p => p.rosterCount >= 23);
   const completionReady = !lot && rosterCounts.some(p => p.rosterCount < 23) && (allBudgetsExhausted || oneRosterComplete);
 
@@ -279,7 +279,7 @@ export default function App() {
 
   async function openLot() {
     if (!isMyDrawTurn) return setMessage(effectiveAuctionPhase === "legends" && forcedLegendDrawerId ? `Somente ${drawTurnName} pode sortear enquanto completa as três lendas.` : `A vez de sortear é de ${drawTurnName}.`);
-    if (allBudgetsExhausted) return setMessage("Os dois orçamentos foram encerrados. Use o preenchimento aleatório dos elencos.");
+    if (allBudgetsExhausted) return setMessage("Os saldos disponíveis estão abaixo de R$ 1,00. Use o preenchimento automático dos elencos.");
     await runRpc("open_random_auction_lot", {
       p_participant_id: participant.id
     });
@@ -292,7 +292,7 @@ export default function App() {
 
   async function bid() {
     if (lot?.is_legend && myLegendLimitReached) return setMessage("Você já contratou 3 lendas e não pode disputar outra.");
-    if (myBalance <= 0) return setMessage("Seu saldo está zerado. Você não pode ofertar.");
+    if (myBalance < 1) return setMessage("Seu saldo é inferior a R$ 1,00. Você não pode ofertar.");
     if (myProxy?.mode !== "manual" || myProxy?.lot_id !== lot?.id) return setMessage("Ative o modo manual neste jogador antes de ofertar.");
     if (!Number.isInteger(chosenBid) || chosenBid < nextBid) return setMessage(`Informe um lance inteiro a partir de ${money(nextBid)}.`);
     if (chosenBid > myBalance) return setMessage("Saldo insuficiente para esse lance.");
