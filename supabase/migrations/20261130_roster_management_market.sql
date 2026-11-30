@@ -131,6 +131,50 @@ before insert or update of participant_id, position, roster_status
 on public.roster
 for each row execute function public.guard_roster_position_quota();
 
+-- Funcao central de elegibilidade para leiloes e reposicoes.
+create or replace function public.can_add_roster_position(
+  p_room_id uuid,
+  p_participant_id uuid,
+  p_position text
+)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_total integer;
+  v_position_count integer;
+  v_required integer;
+begin
+  select count(*) into v_total
+  from public.roster r
+  where r.room_id=p_room_id and r.participant_id=p_participant_id
+    and coalesce(r.roster_status,'active')='active';
+
+  if v_total >= 23 then return false; end if;
+  if v_total >= 18 then return true; end if;
+
+  v_required:=case p_position
+    when 'Goleiro' then 2 when 'Lateral-direito' then 2
+    when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
+    when 'Volante' then 2 when 'Meio-campo' then 3
+    when 'Atacante' then 3 else 0 end;
+  if v_required=0 then return false; end if;
+
+  select count(*) into v_position_count
+  from public.roster r
+  where r.room_id=p_room_id and r.participant_id=p_participant_id
+    and coalesce(r.roster_status,'active')='active'
+    and r.position=p_position;
+
+  return v_position_count < v_required;
+end;
+$$;
+revoke all on function public.can_add_roster_position(uuid,uuid,text) from public;
+grant execute on function public.can_add_roster_position(uuid,uuid,text) to authenticated;
+
 create index if not exists idx_roster_active_participant
   on public.roster(room_id, participant_id, position)
   where roster_status = 'active';
@@ -609,7 +653,9 @@ begin
   ) then raise exception 'Este jogador ja esta em um dos elencos ativos.'; end if;
   select count(*) into v_count from public.roster
   where room_id=v_part.room_id and participant_id=v_part.id and roster_status='active';
-  if v_count>=23 then raise exception 'Seu elenco ja possui 23 jogadores ativos.'; end if;
+  if not public.can_add_roster_position(v_part.room_id, v_part.id, v_player.position) then
+    raise exception 'Este jogador nao preenche uma vaga disponivel da sua composicao principal ou o elenco ja possui 23 jogadores.';
+  end if;
   if v_player.is_legend and (
     select count(*) from public.roster r
     where r.room_id=v_part.room_id and r.participant_id=v_part.id
@@ -636,23 +682,6 @@ begin
         and r.roster_status='active' and r.position=quota.position) < quota.required_count
   ) and v_position_count>=v_required then
     raise exception 'A reposicao deve preencher primeiro uma vaga da composicao principal.';
-  end if;
-
-  if exists (
-    select 1 from public.participants other_participant
-    where other_participant.room_id = v_part.room_id
-      and other_participant.id <> v_part.id
-      and (select count(*) from public.roster r
-           where r.participant_id = other_participant.id and r.roster_status='active') < 18
-      and (select count(*) from public.roster r
-           where r.participant_id = other_participant.id and r.roster_status='active'
-             and r.position = v_player.position) >= case v_player.position
-               when 'Goleiro' then 2 when 'Lateral-direito' then 2
-               when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
-               when 'Volante' then 2 when 'Meio-campo' then 3
-               when 'Atacante' then 3 else 0 end
-  ) then
-    raise exception 'Este jogador nao atende a uma vaga principal do adversario; escolha outra reposicao.';
   end if;
 
   insert into public.auction_lots
@@ -691,6 +720,9 @@ begin
   select * into v_lot from public.auction_lots
   where room_id=v_part.room_id and status='open' order by created_at desc limit 1 for update;
   if not found then raise exception 'Não há lote aberto.'; end if;
+  if not public.can_add_roster_position(v_part.room_id, v_part.id, v_lot.position) then
+    raise exception 'Este jogador nao preenche uma vaga disponivel da sua composicao principal ou seu elenco ja possui 23 jogadores.';
+  end if;
   if v_lot.awaiting_response_from is not null then
     raise exception 'A disputa está aguardando a decisão do participante que teve seu limite superado.';
   end if;
@@ -718,7 +750,8 @@ begin
   if found then
     select * into v_other_setting from public.lot_proxy_settings
     where lot_id=v_lot.id and participant_id=v_other.id;
-    if found and v_other_setting.bid_mode='automatic' then
+    if found and v_other_setting.bid_mode='automatic'
+       and public.can_add_roster_position(v_other.room_id, v_other.id, v_lot.position) then
       v_auto_price:=p_amount+v_other_setting.increment;
       if v_auto_price<=v_other_setting.max_bid
          and v_auto_price<=(v_other.budget-v_other.spent+v_other.market_credit) then
@@ -769,6 +802,10 @@ begin
   select * into v_lot from public.auction_lots
   where id=p_lot_id and room_id=v_part.room_id for update;
   if not found or v_lot.status <> 'open' then raise exception 'Este lote não está aberto.'; end if;
+
+  if p_mode='automatic' and not public.can_add_roster_position(v_part.room_id, v_part.id, v_lot.position) then
+    raise exception 'Este jogador nao preenche uma vaga disponivel da sua composicao principal ou seu elenco ja possui 23 jogadores.';
+  end if;
 
   if p_increment is null or p_increment < 1 or p_increment <> trunc(p_increment) then
     raise exception 'O incremento deve ser um número inteiro maior ou igual a 1.';
@@ -902,6 +939,9 @@ begin
     update public.auction_lots set awaiting_response_from=null, awaiting_response_at=null where id=v_lot.id;
     return jsonb_build_object('accepted',true,'mode','manual','waiting_for_manual_bid',true);
   else
+    if not public.can_add_roster_position(v_part.room_id, v_part.id, v_lot.position) then
+      raise exception 'Este jogador nao preenche uma vaga disponivel da sua composicao principal ou seu elenco ja possui 23 jogadores.';
+    end if;
     if p_new_max is null or p_new_max<>trunc(p_new_max)
        or p_new_max<=v_lot.current_bid
        or p_new_max>(v_part.budget-v_part.spent+v_part.market_credit) then
@@ -1145,28 +1185,7 @@ begin
         select 1 from public.roster r
         where r.room_id = v_part.room_id and r.roster_status='active' and lower(r.player_name) = lower(c.player_name)
       )
-      and exists (
-        select 1 from public.participants participant
-        where participant.room_id = v_part.room_id
-          and (select count(*) from public.roster r
-               where r.participant_id = participant.id and r.roster_status='active') < 23
-      )
-      -- O lote precisa ser elegivel para qualquer participante que ainda esteja
-      -- montando a composicao principal; assim o vencedor nunca fica impedido
-      -- de concluir a compra por uma posicao ja preenchida.
-      and not exists (
-        select 1 from public.participants participant
-        where participant.room_id = v_part.room_id
-          and (select count(*) from public.roster r
-               where r.participant_id = participant.id and r.roster_status='active') < 18
-          and (select count(*) from public.roster r
-               where r.participant_id = participant.id and r.roster_status='active'
-                 and r.position = c.position) >= case c.position
-                   when 'Goleiro' then 2 when 'Lateral-direito' then 2
-                   when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
-                   when 'Volante' then 2 when 'Meio-campo' then 3
-                   when 'Atacante' then 3 else 0 end
-      )
+      and public.can_add_roster_position(v_part.room_id, v_part.id, c.position)
     order by random() limit 1;
 
     if not found then
@@ -1188,28 +1207,7 @@ begin
         select 1 from public.roster r
         where r.room_id = v_part.room_id and r.roster_status='active' and lower(r.player_name) = lower(c.player_name)
       )
-      and exists (
-        select 1 from public.participants participant
-        where participant.room_id = v_part.room_id
-          and (select count(*) from public.roster r
-               where r.participant_id = participant.id and r.roster_status='active') < 23
-      )
-      -- O lote precisa ser elegivel para qualquer participante que ainda esteja
-      -- montando a composicao principal; assim o vencedor nunca fica impedido
-      -- de concluir a compra por uma posicao ja preenchida.
-      and not exists (
-        select 1 from public.participants participant
-        where participant.room_id = v_part.room_id
-          and (select count(*) from public.roster r
-               where r.participant_id = participant.id and r.roster_status='active') < 18
-          and (select count(*) from public.roster r
-               where r.participant_id = participant.id and r.roster_status='active'
-                 and r.position = c.position) >= case c.position
-                   when 'Goleiro' then 2 when 'Lateral-direito' then 2
-                   when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
-                   when 'Volante' then 2 when 'Meio-campo' then 3
-                   when 'Atacante' then 3 else 0 end
-      )
+      and public.can_add_roster_position(v_part.room_id, v_part.id, c.position)
     order by random() limit 1;
   end if;
 
