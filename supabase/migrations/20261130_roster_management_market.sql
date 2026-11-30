@@ -240,7 +240,15 @@ begin
     and roster_status = 'active';
   if v_roster_count >= 23 then raise exception 'Seu elenco ja possui 23 jogadores.'; end if;
 
-  if v_roster_count < 18 then
+  if exists (
+    select 1 from (values
+      ('Goleiro',2),('Lateral-direito',2),('Zagueiro',4),
+      ('Lateral-esquerdo',2),('Volante',2),('Meio-campo',3),('Atacante',3)
+    ) as quota(position,required_count)
+    where (select count(*) from public.roster r
+      where r.room_id=v_buyer.room_id and r.participant_id=v_buyer.id
+        and r.roster_status='active' and r.position=quota.position) < quota.required_count
+  ) then
     select count(*) into v_legend_count
     from public.roster
     where room_id = v_buyer.room_id
@@ -252,7 +260,7 @@ begin
       when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
       when 'Volante' then 2 when 'Meio-campo' then 3
       when 'Atacante' then 3 else 0 end then
-      raise exception 'A composicao principal ja completou as vagas desta posicao.';
+      raise exception 'A transferencia deve preencher primeiro uma vaga da composicao principal.';
     end if;
   end if;
 
@@ -452,8 +460,16 @@ begin
     when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
     when 'Volante' then 2 when 'Meio-campo' then 3
     when 'Atacante' then 3 else 0 end;
-  if v_count<18 and v_position_count>=v_required then
-    raise exception 'A composicao principal ja completou as vagas desta posicao.';
+  if exists (
+    select 1 from (values
+      ('Goleiro',2),('Lateral-direito',2),('Zagueiro',4),
+      ('Lateral-esquerdo',2),('Volante',2),('Meio-campo',3),('Atacante',3)
+    ) as quota(position,required_count)
+    where (select count(*) from public.roster r
+      where r.room_id=v_part.room_id and r.participant_id=v_part.id
+        and r.roster_status='active' and r.position=quota.position) < quota.required_count
+  ) and v_position_count>=v_required then
+    raise exception 'A reposicao deve preencher primeiro uma vaga da composicao principal.';
   end if;
 
   insert into public.auction_lots
