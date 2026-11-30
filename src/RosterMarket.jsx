@@ -27,11 +27,13 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
   }
   async function loadCatalog(){
     setLoadingCatalog(true);
-    const {data,error}=await supabase.from("player_catalog").select("id,player_name,position,rating,is_legend,is_superstar").eq("active",true).eq("nationality","Brasil").order("player_name").limit(1000);
+    const query=()=>supabase.from("player_catalog").select("id,player_name,position,rating,is_legend,is_superstar").eq("active",true).eq("nationality","Brasil").order("player_name");
+    const [first,second]=await Promise.all([query().range(0,999),query().range(1000,1999)]);
     setLoadingCatalog(false);
-    if(error){setMessage(error.message);return;}
+    if(first.error||second.error){setMessage(first.error?.message||second.error?.message);return;}
+    const data=[...(first.data||[]),...(second.data||[])];
     const used=new Set(activeRoster.map(r=>r.player_name.toLocaleLowerCase("pt-BR")));
-    setCatalog((data||[]).filter(p=>!used.has(p.player_name.toLocaleLowerCase("pt-BR"))));
+    setCatalog(data.filter(p=>!used.has(p.player_name.toLocaleLowerCase("pt-BR"))));
   }
   useEffect(()=>{loadMarket();loadCatalog();const ch=supabase.channel("market-"+roomId).on("postgres_changes",{event:"*",schema:"public",table:"player_transactions",filter:"room_id=eq."+roomId},loadMarket).subscribe();return()=>{supabase.removeChannel(ch);};},[roomId]);
   useEffect(()=>{loadCatalog();},[roster]);
