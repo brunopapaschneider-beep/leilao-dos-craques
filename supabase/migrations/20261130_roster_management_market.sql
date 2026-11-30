@@ -314,6 +314,45 @@ begin
 end;
 $$;
 
+-- O vendedor pode cancelar sua proposta enquanto ela estiver pendente.
+create or replace function public.cancel_player_sale_offer(p_transaction_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_room_id uuid;
+  v_room public.rooms;
+  v_offer public.player_transactions;
+begin
+  if auth.uid() is null then raise exception 'Faca login para cancelar a proposta.'; end if;
+
+  select pt.room_id into v_room_id
+  from public.player_transactions pt
+  join public.participants p on p.id=pt.seller_id
+  where pt.id=p_transaction_id
+    and p.user_id=auth.uid()
+    and pt.transaction_type='sale'
+    and pt.status='pending';
+  if v_room_id is null then
+    raise exception 'Proposta inexistente, encerrada ou nao pertence a voce.';
+  end if;
+
+  select * into v_room from public.rooms where id=v_room_id for update;
+  select * into v_offer from public.player_transactions
+  where id=p_transaction_id and room_id=v_room_id
+    and transaction_type='sale' and status='pending'
+  for update;
+  if not found then raise exception 'A proposta ja foi respondida.'; end if;
+
+  update public.player_transactions
+  set status='cancelled',completed_at=now()
+  where id=v_offer.id;
+  return jsonb_build_object('cancelled',true,'transaction_id',v_offer.id);
+end;
+$;
+
 -- Dispensa: devolve 100% do custo original como credito de mercado.
 create or replace function public.release_roster_player(p_roster_id uuid)
 returns jsonb
@@ -396,9 +435,11 @@ $$;
 
 revoke all on function public.create_player_sale_offer(uuid, uuid, numeric) from public;
 revoke all on function public.respond_player_sale_offer(uuid, boolean) from public;
+revoke all on function public.cancel_player_sale_offer(uuid) from public;
 revoke all on function public.release_roster_player(uuid) from public;
 grant execute on function public.create_player_sale_offer(uuid, uuid, numeric) to authenticated;
 grant execute on function public.respond_player_sale_offer(uuid, boolean) to authenticated;
+grant execute on function public.cancel_player_sale_offer(uuid) to authenticated;
 grant execute on function public.release_roster_player(uuid) to authenticated;
 
 
