@@ -186,5 +186,59 @@ for each row execute function public.guard_legend_catalog_bids();
 comment on column public.rooms.legend_catalog_lock is
 'Quando true, restringe a sala a lendas ate liberacao explicita do catalogo de clubes.';
 
+-- Bloqueia tambem preenchimentos diretos de elenco e alteracoes de fase
+-- que tentem contornar as funcoes de leilao.
+create or replace function public.guard_legend_catalog_roster()
+returns trigger
+language plpgsql
+security definer
+set search_path=public
+as $
+declare
+  v_room public.rooms;
+begin
+  select * into v_room from public.rooms where id=new.room_id;
+  if found and coalesce(v_room.legend_catalog_lock,false) then
+    if v_room.auction_phase='legends_complete' then
+      if coalesce(new.is_legend,false)=false then
+        raise exception 'A fase das lendas terminou. O elenco comum sera liberado somente apos a implantacao dos clubes.';
+      end if;
+    elsif v_room.auction_phase='legends' and not coalesce(new.is_legend,false) then
+      raise exception 'Nesta etapa, somente as 66 lendas podem entrar no elenco.';
+    elsif v_room.auction_phase='players' then
+      raise exception 'O catalogo dos clubes ainda nao foi liberado.';
+    end if;
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists trg_guard_legend_catalog_roster on public.roster;
+create trigger trg_guard_legend_catalog_roster
+before insert on public.roster
+for each row execute function public.guard_legend_catalog_roster();
+
+create or replace function public.guard_locked_room_phase_change()
+returns trigger
+language plpgsql
+security definer
+set search_path=public
+as $
+begin
+  if coalesce(old.legend_catalog_lock,false)
+     and new.auction_phase='players'
+     and new.legend_catalog_lock=true then
+    raise exception 'A liberacao dos jogadores comuns depende da implantacao e validacao dos clubes.';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists trg_guard_locked_room_phase_change on public.rooms;
+create trigger trg_guard_locked_room_phase_change
+before update of auction_phase, legend_catalog_lock
+on public.rooms
+for each row execute function public.guard_locked_room_phase_change();
+
 notify pgrst,'reload schema';
 commit;
