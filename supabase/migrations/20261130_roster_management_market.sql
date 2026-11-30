@@ -377,6 +377,325 @@ grant execute on function public.create_player_sale_offer(uuid, uuid, numeric) t
 grant execute on function public.respond_player_sale_offer(uuid, boolean) to authenticated;
 grant execute on function public.release_roster_player(uuid) to authenticated;
 
+
+-- Reposicao por escolha do catalogo: abre um lote normal para uma vaga do elenco.
+create or replace function public.open_replacement_auction_lot(p_player_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_part public.participants;
+  v_room public.rooms;
+  v_player public.player_catalog;
+  v_lot public.auction_lots;
+  v_count integer;
+  v_position_count integer;
+  v_required integer;
+begin
+  if auth.uid() is null then raise exception 'Faca login para abrir uma reposicao.'; end if;
+  select * into v_part from public.participants
+  where user_id=auth.uid()
+  order by created_at desc limit 1;
+  if not found then raise exception 'Participante nao encontrado.'; end if;
+  select * into v_room from public.rooms where id=v_part.room_id for update;
+  if exists(select 1 from public.auction_lots where room_id=v_part.room_id and status='open') then
+    raise exception 'Finalize o lote atual antes de abrir uma reposicao.';
+  end if;
+  select * into v_player from public.player_catalog
+  where id=p_player_id and active and upper(trim(nationality))='BRASIL';
+  if not found then raise exception 'Jogador indisponivel no catalogo brasileiro.'; end if;
+  if exists(
+    select 1 from public.roster r
+    where r.room_id=v_part.room_id and r.roster_status='active'
+      and lower(trim(r.player_name))=lower(trim(v_player.player_name))
+  ) then raise exception 'Este jogador ja esta em um dos elencos ativos.'; end if;
+  if exists(
+    select 1 from public.auction_lots l
+    where l.room_id=v_part.room_id
+      and (l.player_id=v_player.id or lower(trim(l.player_name))=lower(trim(v_player.player_name)))
+  ) then raise exception 'Este jogador ja foi ofertado nesta sala.'; end if;
+
+  select count(*) into v_count from public.roster
+  where room_id=v_part.room_id and participant_id=v_part.id and roster_status='active';
+  if v_count>=23 then raise exception 'Seu elenco ja possui 23 jogadores ativos.'; end if;
+
+  select count(*) into v_position_count from public.roster
+  where room_id=v_part.room_id and participant_id=v_part.id
+    and roster_status='active' and position=v_player.position;
+  v_required:=case v_player.position
+    when 'Goleiro' then 2 when 'Lateral-direito' then 2
+    when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
+    when 'Volante' then 2 when 'Meio-campo' then 3
+    when 'Atacante' then 3 else 0 end;
+  if v_count<18 and v_position_count>=v_required then
+    raise exception 'A composicao principal ja completou as vagas desta posicao.';
+  end if;
+
+  insert into public.auction_lots
+    (room_id,player_id,player_name,position,nationality,wiki_title,rating,
+     is_superstar,is_legend,starting_bid,current_bid)
+  values
+    (v_part.room_id,v_player.id,v_player.player_name,v_player.position,
+     v_player.nationality,v_player.wiki_title,v_player.rating,
+     v_player.is_superstar,v_player.is_legend,1,1)
+  returning * into v_lot;
+  update public.rooms set status='active' where id=v_part.room_id;
+  return v_lot.id;
+end;
+$;
+
+grant execute on function public.open_replacement_auction_lot(uuid) to authenticated;
+
+-- Os fluxos de lance tambem reconhecem o credito recebido em vendas e dispensas.
+create or replace function public.place_auction_bid(p_amount numeric)
+returns jsonb language plpgsql security definer set search_path=public as $
+declare
+  v_part public.participants;
+  v_other public.participants;
+  v_lot public.auction_lots;
+  v_room public.rooms;
+  v_my_setting public.lot_proxy_settings;
+  v_other_setting public.lot_proxy_settings;
+  v_min numeric;
+  v_auto_price numeric;
+  v_auto_balance numeric;
+  v_auto_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Faça login primeiro.'; end if;
+  select * into v_part from public.participants
+  where user_id=auth.uid() order by created_at desc limit 1 for update;
+  if not found then raise exception 'Participante não encontrado.'; end if;
+
+  select * into v_lot from public.auction_lots
+  where room_id=v_part.room_id and status='open' order by created_at desc limit 1 for update;
+  if not found then raise exception 'Não há lote aberto.'; end if;
+  select * into v_room from public.rooms where id=v_part.room_id;
+
+  select * into v_my_setting from public.lot_proxy_settings
+  where lot_id=v_lot.id and participant_id=v_part.id;
+  if not found or v_my_setting.bid_mode<>'manual' then
+    raise exception 'Ative o modo manual neste jogador antes de enviar lances manuais.';
+  end if;
+
+  if p_amount is null or p_amount<>trunc(p_amount) then
+    raise exception 'Somente lances com valores inteiros são aceitos.';
+  end if;
+  if v_lot.current_winner=v_part.id then raise exception 'Você já possui o maior lance.'; end if;
+  v_min:=case when v_lot.current_winner is null then v_lot.starting_bid
+              else v_lot.current_bid+greatest(1,ceil(v_room.increment)) end;
+  if p_amount<v_min then raise exception 'Lance inválido. O próximo lance inteiro mínimo é %.',v_min; end if;
+  if p_amount>(v_part.budget-v_part.spent+v_part.market_credit) then raise exception 'Saldo insuficiente.'; end if;
+
+  update public.auction_lots set current_bid=p_amount,current_winner=v_part.id where id=v_lot.id;
+  insert into public.bids(lot_id,participant_id,amount) values(v_lot.id,v_part.id,p_amount);
+  update public.participants set passed_lot_id=null where id=v_part.id;
+
+  select * into v_other from public.participants
+  where room_id=v_part.room_id and id<>v_part.id order by created_at limit 1;
+  if found then
+    select * into v_other_setting from public.lot_proxy_settings
+    where lot_id=v_lot.id and participant_id=v_other.id;
+    if found and v_other_setting.bid_mode='automatic' then
+      v_auto_price:=p_amount+v_other_setting.increment;
+      v_auto_balance:=v_other.budget-v_other.spent;
+      if v_auto_price<=v_other_setting.max_bid and v_auto_price<=v_auto_balance then
+        update public.auction_lots set current_bid=v_auto_price,current_winner=v_other.id where id=v_lot.id;
+        insert into public.bids(lot_id,participant_id,amount) values(v_lot.id,v_other.id,v_auto_price);
+        update public.participants set passed_lot_id=null where id=v_other.id;
+        return jsonb_build_object('accepted',true,'amount',p_amount,
+          'automatic_reply',true,'current_bid',v_auto_price);
+      end if;
+    end if;
+  end if;
+
+  return jsonb_build_object('accepted',true,'amount',p_amount,'automatic_reply',false);
+end;
+$;
+
+create or replace function public.save_lot_proxy(
+  p_lot_id uuid,
+  p_max_bid numeric,
+  p_increment numeric,
+  p_mode text default 'automatic'
+)
+returns jsonb
+language plpgsql security definer set search_path=public
+as $
+declare
+  v_part public.participants;
+  v_other public.participants;
+  v_lot public.auction_lots;
+  v_my public.lot_proxy_settings;
+  v_other_setting public.lot_proxy_settings;
+  v_winner public.participants;
+  v_loser public.participants;
+  v_winner_setting public.lot_proxy_settings;
+  v_loser_setting public.lot_proxy_settings;
+  v_price numeric(12,2);
+begin
+  if auth.uid() is null then raise exception 'Faça login primeiro.'; end if;
+  if p_mode not in ('automatic','manual') then raise exception 'Modo de lance inválido.'; end if;
+
+  select * into v_part from public.participants
+  where user_id=auth.uid() order by created_at desc limit 1 for update;
+  if not found then raise exception 'Participante não encontrado.'; end if;
+
+  select * into v_lot from public.auction_lots
+  where id=p_lot_id and room_id=v_part.room_id for update;
+  if not found or v_lot.status <> 'open' then raise exception 'Este lote não está aberto.'; end if;
+
+  if p_increment is null or p_increment < 1 or p_increment <> trunc(p_increment) then
+    raise exception 'O incremento deve ser um número inteiro maior ou igual a 1.';
+  end if;
+
+  if p_mode='automatic' then
+    if p_max_bid is null or p_max_bid < v_lot.starting_bid
+       or p_max_bid <> trunc(p_max_bid)
+       or p_max_bid > (v_part.budget-v_part.spent+v_part.market_credit) then
+      raise exception 'O máximo automático deve ser inteiro, cobrir o lance inicial e respeitar seu saldo.';
+    end if;
+  else
+    p_max_bid := null;
+  end if;
+
+  insert into public.lot_proxy_settings(lot_id,participant_id,max_bid,increment,bid_mode)
+  values(p_lot_id,v_part.id,p_max_bid,p_increment,p_mode)
+  on conflict (lot_id,participant_id) do update
+    set max_bid=excluded.max_bid, increment=excluded.increment,
+        bid_mode=excluded.bid_mode, updated_at=now()
+  returning * into v_my;
+
+  select * into v_other from public.participants
+  where room_id=v_part.room_id and id<>v_part.id
+  order by created_at limit 1;
+  if not found then
+    return jsonb_build_object('accepted',true,'waiting_for_opponent',true,'mode',p_mode);
+  end if;
+
+  select * into v_other_setting from public.lot_proxy_settings
+  where lot_id=p_lot_id and participant_id=v_other.id;
+
+  if not found then
+    return jsonb_build_object('accepted',true,'waiting_for_opponent',true,'mode',p_mode);
+  end if;
+
+  -- Dois automáticos: liquida a disputa imediatamente pelo menor preço necessário.
+  if v_my.bid_mode='automatic' and v_other_setting.bid_mode='automatic' then
+    if v_my.max_bid > v_other_setting.max_bid
+       or (v_my.max_bid=v_other_setting.max_bid and v_my.created_at<=v_other_setting.created_at) then
+      v_winner:=v_part; v_loser:=v_other;
+      v_winner_setting:=v_my; v_loser_setting:=v_other_setting;
+    else
+      v_winner:=v_other; v_loser:=v_part;
+      v_winner_setting:=v_other_setting; v_loser_setting:=v_my;
+    end if;
+
+    v_price:=greatest(v_lot.starting_bid,v_loser_setting.max_bid+v_winner_setting.increment);
+    if v_lot.current_winner=v_loser.id then
+      v_price:=greatest(v_price,v_lot.current_bid+v_winner_setting.increment);
+    end if;
+
+    if v_price<=v_winner_setting.max_bid
+       and v_price<=(v_winner.budget-v_winner.spent+v_winner.market_credit) then
+      update public.auction_lots set current_bid=v_price,current_winner=v_winner.id where id=v_lot.id;
+      insert into public.bids(lot_id,participant_id,amount) values(v_lot.id,v_winner.id,v_price);
+      update public.participants set passed_lot_id=null where id in (v_part.id,v_other.id);
+      return jsonb_build_object('accepted',true,'resolved',true,'covered',true,
+        'current_bid',v_price,'you_won',(v_winner.id=v_part.id));
+    else
+      return jsonb_build_object('accepted',true,'resolved',false,'covered',false,
+        'waiting_for_manual',true);
+    end if;
+  end if;
+
+  -- Se um modo automático for configurado depois de um lance manual,
+  -- ele responde imediatamente se ainda tiver teto e saldo.
+  if v_my.bid_mode='automatic' and v_lot.current_winner=v_other.id then
+    v_price:=v_lot.current_bid+v_my.increment;
+    if v_price<=v_my.max_bid and v_price<=(v_part.budget-v_part.spent+v_part.market_credit) then
+      update public.auction_lots set current_bid=v_price,current_winner=v_part.id where id=v_lot.id;
+      insert into public.bids(lot_id,participant_id,amount) values(v_lot.id,v_part.id,v_price);
+      return jsonb_build_object('accepted',true,'automatic_reply',true,'current_bid',v_price);
+    end if;
+  elsif v_other_setting.bid_mode='automatic' and v_lot.current_winner=v_part.id then
+    v_price:=v_lot.current_bid+v_other_setting.increment;
+    if v_price<=v_other_setting.max_bid and v_price<=(v_other.budget-v_other.spent+v_other.market_credit) then
+      update public.auction_lots set current_bid=v_price,current_winner=v_other.id where id=v_lot.id;
+      insert into public.bids(lot_id,participant_id,amount) values(v_lot.id,v_other.id,v_price);
+      return jsonb_build_object('accepted',true,'automatic_reply',true,'current_bid',v_price);
+    end if;
+  end if;
+
+  return jsonb_build_object('accepted',true,'resolved',false,'mixed_modes',true);
+end;
+$;
+
+create or replace function public.respond_to_overbid(
+  p_action text,
+  p_new_max numeric default null
+)
+returns jsonb language plpgsql security definer set search_path=public as $
+declare
+  v_part public.participants;
+  v_lot public.auction_lots;
+  v_setting public.lot_proxy_settings;
+  v_min numeric;
+  v_price numeric;
+begin
+  if auth.uid() is null then raise exception 'Faça login primeiro.'; end if;
+  if p_action not in ('manual','automatic','decline') then raise exception 'Decisão inválida.'; end if;
+
+  select * into v_part from public.participants
+  where user_id=auth.uid() order by created_at desc limit 1 for update;
+  if not found then raise exception 'Participante não encontrado.'; end if;
+
+  select * into v_lot from public.auction_lots
+  where room_id=v_part.room_id and status='open' order by created_at desc limit 1 for update;
+  if not found or v_lot.awaiting_response_from is distinct from v_part.id then
+    raise exception 'Não há uma decisão pendente para você.';
+  end if;
+  select * into v_setting from public.lot_proxy_settings
+  where lot_id=v_lot.id and participant_id=v_part.id for update;
+  if not found then raise exception 'Configuração de lance não encontrada.'; end if;
+
+  if p_action='decline' then
+    update public.auction_lots
+    set status='sold', closed_at=now(), awaiting_response_from=null, awaiting_response_at=null
+    where id=v_lot.id and current_winner is not null;
+    if v_lot.current_winner is null then raise exception 'Não há lance vencedor para confirmar.'; end if;
+    update public.participants set spent=spent+v_lot.current_bid where id=v_lot.current_winner;
+    insert into public.roster(room_id,participant_id,player_name,position,winning_bid)
+    values(v_part.room_id,v_lot.current_winner,v_lot.player_name,v_lot.position,v_lot.current_bid);
+    return jsonb_build_object('accepted',true,'declined',true,'closed',true,'winner',v_lot.current_winner);
+  elsif p_action='manual' then
+    update public.lot_proxy_settings set bid_mode='manual', max_bid=null, updated_at=now()
+    where lot_id=v_lot.id and participant_id=v_part.id;
+    update public.auction_lots set awaiting_response_from=null, awaiting_response_at=null where id=v_lot.id;
+    return jsonb_build_object('accepted',true,'mode','manual','waiting_for_manual_bid',true);
+  else
+    if p_new_max is null or p_new_max<>trunc(p_new_max)
+       or p_new_max<=v_lot.current_bid
+       or p_new_max>(v_part.budget-v_part.spent+v_part.market_credit) then
+      raise exception 'Novo máximo deve ser inteiro, maior que o lance atual e respeitar seu saldo.';
+    end if;
+    v_min:=v_lot.current_bid+greatest(1,v_setting.increment);
+    if v_min>p_new_max then raise exception 'Novo máximo insuficiente para cobrir o próximo lance mínimo de %.',v_min; end if;
+    v_price:=v_min;
+    update public.lot_proxy_settings
+    set max_bid=p_new_max, bid_mode='automatic', updated_at=now()
+    where lot_id=v_lot.id and participant_id=v_part.id;
+    update public.auction_lots
+    set current_bid=v_price,current_winner=v_part.id,
+        awaiting_response_from=null,awaiting_response_at=null
+    where id=v_lot.id;
+    insert into public.bids(lot_id,participant_id,amount) values(v_lot.id,v_part.id,v_price);
+    return jsonb_build_object('accepted',true,'mode','automatic','current_bid',v_price);
+  end if;
+end;
+$;
+
 notify pgrst, 'reload schema';
 
 commit;
