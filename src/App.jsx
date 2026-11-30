@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { Gavel, Users, Wallet, ShieldCheck, Plus, Minus, Radio, Trophy, LogOut } from "lucide-react";
 import MatchCenter from "./MatchCenter.jsx";
+import RosterMarket from "./RosterMarket.jsx";
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -86,10 +87,11 @@ export default function App() {
   const participant = useMemo(() => participants.find(p => p.id === profile?.participant_id), [participants, profile]);
   const isHost = participant?.is_host === true;
   const normalDrawTurnParticipantId = room?.draw_turn_participant_id || participants[0]?.id;
+  const activeRoster = useMemo(() => roster.filter(r => (r.roster_status || "active") === "active"), [roster]);
   const legendsPhaseActive = room?.auction_phase !== "players";
   const legendCounts = participants.map(p => ({
     id: p.id,
-    count: roster.filter(r => r.participant_id === p.id && r.is_legend).length
+    count: activeRoster.filter(r => r.participant_id === p.id && r.is_legend).length
   }));
   const playerWithLegendSlots = legendCounts.find(p => p.count < 3);
   const otherPlayerWithLegendSlots = legendCounts.filter(p => p.count < 3);
@@ -105,9 +107,9 @@ export default function App() {
   const chosenBid = manualBid === "" ? nextBid : Number(manualBid);
   const myTop = highest?.participant_id === participant?.id;
   const mySpent = Number(participant?.spent || 0);
-  const myBalance = Math.max(0, Number(participant?.budget || 0) - mySpent);
-  const rosterCounts = useMemo(() => participants.map(p => ({...p, rosterCount: roster.filter(r => r.participant_id === p.id).length, legendCount: roster.filter(r => r.participant_id === p.id && r.is_legend).length, balance: Math.max(0, Number(p.budget || 0) - Number(p.spent || 0))})), [participants, roster]);
-  const myLegendCount = roster.filter(r => r.participant_id === participant?.id && r.is_legend).length;
+  const myBalance = Math.max(0, Number(participant?.budget || 0) - mySpent + Number(participant?.market_credit || 0));
+  const rosterCounts = useMemo(() => participants.map(p => ({...p, rosterCount: activeRoster.filter(r => r.participant_id === p.id).length, legendCount: activeRoster.filter(r => r.participant_id === p.id && r.is_legend).length, balance: Math.max(0, Number(p.budget || 0) - Number(p.spent || 0) + Number(p.market_credit || 0))})), [participants, roster]);
+  const myLegendCount = activeRoster.filter(r => r.participant_id === participant?.id && r.is_legend).length;
   const myLegendLimitReached = myLegendCount >= 3;
   const bothLegendLimitsReached = legendCounts.length === 2 && legendCounts.every(p => p.count >= 3);
   const effectiveAuctionPhase = room?.auction_phase === "players" || bothLegendLimitsReached ? "players" : "legends";
@@ -156,9 +158,9 @@ export default function App() {
     if (!supabase) return;
     const [r, ps, l, rs] = await Promise.all([
       supabase.from("rooms").select("*").eq("id", roomId).single(),
-      supabase.from("participants").select("id,display_name,is_host,budget,spent,connected,created_at,club_name,club_wiki_title,passed_lot_id").eq("room_id", roomId).order("created_at"),
+      supabase.from("participants").select("id,display_name,is_host,budget,spent,market_credit,connected,created_at,club_name,club_wiki_title,passed_lot_id").eq("room_id", roomId).order("created_at"),
       supabase.from("auction_lots").select("*").eq("room_id", roomId).eq("status","open").maybeSingle(),
-      supabase.from("roster").select("id,player_name,position,winning_bid,participant_id,rating,is_legend").eq("room_id", roomId)
+      supabase.from("roster").select("id,player_name,position,winning_bid,original_cost,roster_status,released_at,participant_id,rating,is_legend,player_id").eq("room_id", roomId)
     ]);
     if (r.error) { setMessage("Sala não encontrada ou sessão expirada."); return; }
     setRoom(r.data); setParticipants(ps.data || []); setLot(l.data || null); setRoster(rs.data || []);
@@ -344,7 +346,7 @@ export default function App() {
   return <main className="shell">
     <header className="top"><div className="brand"><Gavel/> LEILÃO DOS CRAQUES</div><div className="top-right"><span className="pill"><Radio size={14}/> Ao vivo</span><button className="icon-button" onClick={logout} title="Sair"><LogOut size={17}/></button></div></header>
     <section className="room-banner"><div><p className="eyebrow">SALA PRIVADA</p><h2>Código: <strong>{room.room_code}</strong></h2><p>Compartilhe este código com o outro computador.</p></div><div className="room-stat"><Users/><b>{participants.length}/2</b><small>participantes</small><span className="pill">{auctionPhaseLabel}</span></div></section>
-    <section className="roster-duel" aria-label="Elencos dos participantes">{participants.map((p,index)=>{const teamRoster=roster.filter(r=>r.participant_id===p.id);const invested=teamRoster.reduce((sum,r)=>sum+Number(r.winning_bid||0),0);const balance=Math.max(0,Number(p.budget||0)-invested);const colors=clubColors(p.club_name);return <article className="roster-team" key={p.id} style={{"--club-primary":colors[0],"--club-secondary":colors[1]}}><header className="roster-team-head"><div className="roster-team-identity"><ClubBadge wiki={p.club_wiki_title} name={p.club_name} large/><div><p className="eyebrow">JOGADOR {index+1}</p><h2>{p.display_name}</h2><span>{p.club_name||"Clube não selecionado"}</span></div></div><strong className="roster-count">{teamRoster.length}<small>/23</small></strong></header><div className="roster-finance"><div><small>Investido</small><b>{money(invested)}</b></div><div><small>Saldo</small><b>{money(balance)}</b></div></div><small className="legend-count">Lendas contratadas: {teamRoster.filter(r=>r.is_legend).length}/3</small><div className="roster-list">{teamRoster.length?teamRoster.map((r,i)=><div className="roster-player" key={r.id}><span className="roster-number">{String(i+1).padStart(2,"0")}</span><span className="roster-player-info"><b>{r.player_name}</b><small>{r.is_legend ? "LENDA • " : ""}{r.position}</small></span><strong>{money(r.winning_bid)}</strong></div>):<div className="roster-empty">Nenhum jogador contratado ainda.</div>}</div></article>;})}</section>
+    <section className="roster-duel" aria-label="Elencos dos participantes">{participants.map((p,index)=>{const teamRoster=activeRoster.filter(r=>r.participant_id===p.id);const invested=teamRoster.reduce((sum,r)=>sum+Number(r.winning_bid||0),0);const balance=Math.max(0,Number(p.budget||0)-Number(p.spent||0)+Number(p.market_credit||0));const colors=clubColors(p.club_name);return <article className="roster-team" key={p.id} style={{"--club-primary":colors[0],"--club-secondary":colors[1]}}><header className="roster-team-head"><div className="roster-team-identity"><ClubBadge wiki={p.club_wiki_title} name={p.club_name} large/><div><p className="eyebrow">JOGADOR {index+1}</p><h2>{p.display_name}</h2><span>{p.club_name||"Clube não selecionado"}</span></div></div><strong className="roster-count">{teamRoster.length}<small>/23</small></strong></header><div className="roster-finance"><div><small>Investido</small><b>{money(invested)}</b></div><div><small>Saldo</small><b>{money(balance)}</b></div></div><small className="legend-count">Lendas contratadas: {teamRoster.filter(r=>r.is_legend).length}/3</small><div className="roster-list">{teamRoster.length?teamRoster.map((r,i)=><div className="roster-player" key={r.id}><span className="roster-number">{String(i+1).padStart(2,"0")}</span><span className="roster-player-info"><b>{r.player_name}</b><small>{r.is_legend ? "LENDA • " : ""}{r.position}</small></span><strong>{money(r.winning_bid)}</strong></div>):<div className="roster-empty">Nenhum jogador contratado ainda.</div>}</div></article>;})}</section>
     <section className="layout">
       <div className="main-col">
         <article className="auction panel">
@@ -382,11 +384,12 @@ export default function App() {
           </> : <div className="empty"><Trophy size={28}/><p>Quando o primeiro jogador for colocado em disputa, ele aparecerá aqui.</p></div>}
         </article>
         <article className="panel draw-panel"><p className="eyebrow">{auctionPhaseLabel} • CONTROLE DO SORTEIO</p><h3>{completionReady ? "Completar elenco pendente" : "Próximo lote automático"}</h3><p>{completionReady ? "Os elencos precisam ser completados. O organizador poderá executar o preenchimento automático." : forcedLegendDrawerId ? (isMyDrawTurn ? "Você é o único participante que ainda pode contratar lendas. Você controla os próximos sorteios até completar 3/3." : `${drawTurnName} é o único participante que ainda pode contratar lendas e controla os próximos sorteios.`) : isMyDrawTurn ? "É sua vez! Você pode sortear o próximo atleta depois que a disputa atual for encerrada." : `A vez de sortear é de ${drawTurnName}. Depois, o sorteio passa para você.`}</p><div className="draw-note"><Trophy size={18}/><span>{rosterCounts.map(p => p.display_name + ": " + p.rosterCount + "/23 (" + p.legendCount + "/3 lendas)").join(" • ")}</span></div>{completionReady ? (isHost ? <button className="primary" disabled={busy} onClick={completeRostersRandomly}><Gavel size={17}/> Completar elencos aleatoriamente</button> : <small>Aguardando o organizador completar os elencos.</small>) : <button className="primary" disabled={busy || !isMyDrawTurn || participants.length < 2 || !!lot || allBudgetsExhausted || oneRosterComplete} onClick={openLot}><Gavel size={17}/> {isMyDrawTurn ? "Sortear próximo jogador" : `Aguardando ${drawTurnName}`}</button>}</article>
-        <MatchCenter supabase={supabase} roomId={profile.room_id} participant={participant} participants={participants} roster={roster} isHost={isHost} setMessage={setMessage} />
+        <RosterMarket supabase={supabase} roomId={profile.room_id} participant={participant} participants={participants} roster={roster} lot={lot} busy={busy} setBusy={setBusy} setMessage={setMessage} onRefresh={()=>loadRoom(profile.room_id,profile.participant_id)} />
+        <MatchCenter supabase={supabase} roomId={profile.room_id} participant={participant} participants={participants} roster={activeRoster} isHost={isHost} setMessage={setMessage} />
       </div>
       <aside className="side-col">
-        <article className="panel"><p className="eyebrow">PARTICIPANTES</p>{participants.map(p=><div className="person" key={p.id}><ClubBadge wiki={p.club_wiki_title} name={p.club_name}/><div className="avatar">{p.display_name.slice(0,1).toUpperCase()}</div><div className="person-info"><b>{p.display_name}</b><small>{p.club_name||"Clube não selecionado"}</small><small>{p.is_host?"Organizador":"Participante"}</small><small>Saldo: {money(Math.max(0,Number(p.budget)-Number(p.spent)))}</small><small>Elenco: {rosterCounts.find(x=>x.id===p.id)?.rosterCount || 0}/23</small>{p.id===participant?.id && <div className="my-club-editor"><select value={clubDraft} onChange={e=>setClubDraft(e.target.value)}>{SORTED_CLUBS.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}</select><button className="secondary club-save" disabled={busy} onClick={saveMyClub}>Escolher meu clube</button></div>}</div><span className={`dot ${p.connected?"on":""}`}/></div>)}</article>
-        <article className="panel"><p className="eyebrow">SEU CAIXA</p><div className="cash"><Wallet/><div><small>Orçamento inicial</small><b>{money(participant?.budget)}</b></div></div><div className="finance-grid"><div><small>Total investido</small><b>{money(mySpent)}</b></div><div><small>Saldo disponível</small><b className="balance">{money(myBalance)}</b></div></div><small>Máximo privado atual: {money(myPrivate?.max_bid)}. Defina um valor diferente para cada jogador em disputa.</small></article>
+        <article className="panel"><p className="eyebrow">PARTICIPANTES</p>{participants.map(p=><div className="person" key={p.id}><ClubBadge wiki={p.club_wiki_title} name={p.club_name}/><div className="avatar">{p.display_name.slice(0,1).toUpperCase()}</div><div className="person-info"><b>{p.display_name}</b><small>{p.club_name||"Clube não selecionado"}</small><small>{p.is_host?"Organizador":"Participante"}</small><small>Saldo: {money(Math.max(0,Number(p.budget)-Number(p.spent)+Number(p.market_credit||0)))}</small><small>Elenco: {rosterCounts.find(x=>x.id===p.id)?.rosterCount || 0}/23</small>{p.id===participant?.id && <div className="my-club-editor"><select value={clubDraft} onChange={e=>setClubDraft(e.target.value)}>{SORTED_CLUBS.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}</select><button className="secondary club-save" disabled={busy} onClick={saveMyClub}>Escolher meu clube</button></div>}</div><span className={`dot ${p.connected?"on":""}`}/></div>)}</article>
+        <article className="panel"><p className="eyebrow">SEU CAIXA</p><div className="cash"><Wallet/><div><small>Orçamento base</small><b>{money(participant?.budget)}</b></div></div><div className="finance-grid"><div><small>Total investido</small><b>{money(mySpent)}</b></div><div><small>Saldo disponível</small><b className="balance">{money(myBalance)}</b></div><div><small>Crédito de mercado</small><b>{money(participant?.market_credit)}</b></div></div><small>Máximo privado atual: {money(myPrivate?.max_bid)}. Defina um valor diferente para cada jogador em disputa.</small></article>
         
       </aside>
     </section>
