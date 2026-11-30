@@ -240,6 +240,22 @@ begin
     and roster_status = 'active';
   if v_roster_count >= 23 then raise exception 'Seu elenco ja possui 23 jogadores.'; end if;
 
+  if v_roster_count < 18 then
+    select count(*) into v_legend_count
+    from public.roster
+    where room_id = v_buyer.room_id
+      and participant_id = v_buyer.id
+      and roster_status = 'active'
+      and position = v_roster.position;
+    if v_legend_count >= case v_roster.position
+      when 'Goleiro' then 2 when 'Lateral-direito' then 2
+      when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
+      when 'Volante' then 2 when 'Meio-campo' then 3
+      when 'Atacante' then 3 else 0 end then
+      raise exception 'A composicao principal ja completou as vagas desta posicao.';
+    end if;
+  end if;
+
   if coalesce(v_roster.is_legend, false) then
     select count(*) into v_legend_count
     from public.roster
