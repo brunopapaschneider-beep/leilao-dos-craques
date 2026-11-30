@@ -877,7 +877,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_legend boolean;
   v_count integer;
@@ -932,14 +932,14 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 create or replace function public.open_random_auction_lot(p_participant_id uuid)
 returns uuid
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_part public.participants;
   v_other public.participants;
@@ -1120,14 +1120,14 @@ begin
 
   return v_lot.id;
 end;
-$;
+$$;
 
 create or replace function public.fill_remaining_rosters_randomly()
 returns jsonb
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_host public.participants;
   v_target public.participants;
@@ -1154,7 +1154,7 @@ begin
     select 1
     from public.participants p
     where p.room_id = v_host.room_id
-      and p.budget > p.spent
+      and p.budget - p.spent + p.market_credit > 0
       and (select count(*) from public.roster r where r.participant_id = p.id and r.roster_status='active') < 23
   )
   and not exists (
@@ -1192,6 +1192,25 @@ begin
         where l.room_id = v_host.room_id
           and (l.player_id = c.id or lower(l.player_name) = lower(c.player_name))
       )
+      and (
+        not exists (
+          select 1 from (values
+            ('Goleiro',2),('Lateral-direito',2),('Zagueiro',4),
+            ('Lateral-esquerdo',2),('Volante',2),('Meio-campo',3),('Atacante',3)
+          ) as quota(position,required_count)
+          where (select count(*) from public.roster r
+            where r.room_id=v_host.room_id and r.participant_id=v_target.id
+              and r.roster_status='active' and r.position=quota.position) < quota.required_count
+        )
+        or (select count(*) from public.roster r
+          where r.room_id=v_host.room_id and r.participant_id=v_target.id
+            and r.roster_status='active' and r.position=c.position)
+          < case c.position
+            when 'Goleiro' then 2 when 'Lateral-direito' then 2
+            when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
+            when 'Volante' then 2 when 'Meio-campo' then 3
+            when 'Atacante' then 3 else 0 end
+      )
     order by random()
     limit 1;
 
@@ -1220,9 +1239,9 @@ begin
     'target_per_participant', 23
   );
 end;
-$;
+$$;
 
-do $
+do $$
 begin
   if not exists (
     select 1 from pg_publication_tables
