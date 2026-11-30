@@ -10,7 +10,8 @@ alter table public.roster
   add column if not exists player_id text,
   add column if not exists is_superstar boolean not null default false,
   add column if not exists nationality text,
-  add column if not exists wiki_title text;
+  add column if not exists wiki_title text,
+  add column if not exists rating integer;
 
 create index if not exists idx_roster_player_id_room_active
   on public.roster(room_id, player_id)
