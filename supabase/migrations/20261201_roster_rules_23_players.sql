@@ -568,7 +568,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_part public.participants;
   v_room public.rooms;
@@ -655,7 +655,7 @@ end;
 $$;
 
 create or replace function public.place_auction_bid(p_amount numeric)
-returns jsonb language plpgsql security definer set search_path=public as $
+returns jsonb language plpgsql security definer set search_path=public as $$
 declare
   v_part public.participants;
   v_other public.participants;
@@ -735,7 +735,7 @@ create or replace function public.save_lot_proxy(
 )
 returns jsonb
 language plpgsql security definer set search_path=public
-as $
+as $$
 declare
   v_part public.participants;
   v_other public.participants;
@@ -885,7 +885,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_buyer public.participants;
   v_seller public.participants;
