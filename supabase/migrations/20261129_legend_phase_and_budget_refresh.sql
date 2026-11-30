@@ -1,6 +1,36 @@
 -- Leilão dos Craques: novos orçamentos, fase das lendas e limite por participante.
 -- Aplicar no Supabase SQL Editor depois de integrar esta migration ao projeto.
 
+-- Dependencias do leilao: turno, resposta a sobrelance e limites privados.
+alter table public.rooms add column if not exists draw_turn_participant_id uuid;
+alter table public.auction_lots
+  add column if not exists awaiting_response_from uuid,
+  add column if not exists awaiting_response_at timestamptz;
+
+create table if not exists public.lot_proxy_settings (
+  id uuid primary key default gen_random_uuid(),
+  lot_id uuid not null references public.auction_lots(id) on delete cascade,
+  participant_id uuid not null references public.participants(id) on delete cascade,
+  max_bid numeric(12,2),
+  increment numeric(12,2) not null default 1 check (increment >= 1),
+  bid_mode text not null default 'automatic' check (bid_mode in ('automatic','manual')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (lot_id, participant_id),
+  check (max_bid is null or max_bid >= 1)
+);
+
+alter table public.lot_proxy_settings enable row level security;
+drop policy if exists "participants read own lot proxy settings" on public.lot_proxy_settings;
+create policy "participants read own lot proxy settings"
+  on public.lot_proxy_settings for select to authenticated
+  using (exists (
+    select 1 from public.participants p
+    where p.id = participant_id and p.user_id = auth.uid()
+  ));
+revoke all on public.lot_proxy_settings from anon, authenticated;
+grant select on public.lot_proxy_settings to authenticated;
+
 -- Orçamentos: preserva valores de salas antigas, mas novas salas só aceitam a lista atual.
 alter table public.rooms alter column budget set default 250;
 alter table public.participants alter column budget set default 250;
