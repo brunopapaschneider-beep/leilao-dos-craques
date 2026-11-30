@@ -400,7 +400,7 @@ returns uuid
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_part public.participants;
   v_room public.rooms;
@@ -467,7 +467,7 @@ begin
   update public.rooms set status='active' where id=v_part.room_id;
   return v_lot.id;
 end;
-$;
+$$;
 
 grant execute on function public.open_replacement_auction_lot(uuid) to authenticated;
 
