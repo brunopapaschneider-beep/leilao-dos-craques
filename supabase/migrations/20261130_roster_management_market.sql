@@ -79,7 +79,14 @@ begin
     raise exception 'Participante invalido para este elenco.';
   end if;
 
-  if exists (
+  if (
+    select count(*)
+    from public.roster r
+    where r.room_id = new.room_id
+      and r.participant_id = new.participant_id
+      and coalesce(r.roster_status, 'active') = 'active'
+      and (v_exclude_id is null or r.id <> v_exclude_id)
+  ) < 18 and exists (
     select 1
     from (values
       ('Goleiro',2),('Lateral-direito',2),('Zagueiro',4),
@@ -619,7 +626,7 @@ begin
     when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
     when 'Volante' then 2 when 'Meio-campo' then 3
     when 'Atacante' then 3 else 0 end;
-  if exists (
+  if v_count < 18 and exists (
     select 1 from (values
       ('Goleiro',2),('Lateral-direito',2),('Zagueiro',4),
       ('Lateral-esquerdo',2),('Volante',2),('Meio-campo',3),('Atacante',3)
@@ -629,6 +636,23 @@ begin
         and r.roster_status='active' and r.position=quota.position) < quota.required_count
   ) and v_position_count>=v_required then
     raise exception 'A reposicao deve preencher primeiro uma vaga da composicao principal.';
+  end if;
+
+  if exists (
+    select 1 from public.participants other_participant
+    where other_participant.room_id = v_part.room_id
+      and other_participant.id <> v_part.id
+      and (select count(*) from public.roster r
+           where r.participant_id = other_participant.id and r.roster_status='active') < 18
+      and (select count(*) from public.roster r
+           where r.participant_id = other_participant.id and r.roster_status='active'
+             and r.position = v_player.position) >= case v_player.position
+               when 'Goleiro' then 2 when 'Lateral-direito' then 2
+               when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
+               when 'Volante' then 2 when 'Meio-campo' then 3
+               when 'Atacante' then 3 else 0 end
+  ) then
+    raise exception 'Este jogador nao atende a uma vaga principal do adversario; escolha outra reposicao.';
   end if;
 
   insert into public.auction_lots
@@ -1124,18 +1148,24 @@ begin
       and exists (
         select 1 from public.participants participant
         where participant.room_id = v_part.room_id
-          and (select count(*) from public.roster r where r.participant_id = participant.id and r.roster_status='active') < 23
-          and (
-            (select count(*) from public.roster r where r.participant_id = participant.id and r.roster_status='active') >= 18
-            or (select count(*) from public.roster r
-                where r.participant_id = participant.id and r.roster_status='active' and r.position = c.position)
-               < case c.position
+          and (select count(*) from public.roster r
+               where r.participant_id = participant.id and r.roster_status='active') < 23
+      )
+      -- O lote precisa ser elegivel para qualquer participante que ainda esteja
+      -- montando a composicao principal; assim o vencedor nunca fica impedido
+      -- de concluir a compra por uma posicao ja preenchida.
+      and not exists (
+        select 1 from public.participants participant
+        where participant.room_id = v_part.room_id
+          and (select count(*) from public.roster r
+               where r.participant_id = participant.id and r.roster_status='active') < 18
+          and (select count(*) from public.roster r
+               where r.participant_id = participant.id and r.roster_status='active'
+                 and r.position = c.position) >= case c.position
                    when 'Goleiro' then 2 when 'Lateral-direito' then 2
                    when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
                    when 'Volante' then 2 when 'Meio-campo' then 3
-                   when 'Atacante' then 3 else 0
-                 end
-          )
+                   when 'Atacante' then 3 else 0 end
       )
     order by random() limit 1;
 
@@ -1161,18 +1191,24 @@ begin
       and exists (
         select 1 from public.participants participant
         where participant.room_id = v_part.room_id
-          and (select count(*) from public.roster r where r.participant_id = participant.id and r.roster_status='active') < 23
-          and (
-            (select count(*) from public.roster r where r.participant_id = participant.id and r.roster_status='active') >= 18
-            or (select count(*) from public.roster r
-                where r.participant_id = participant.id and r.roster_status='active' and r.position = c.position)
-               < case c.position
+          and (select count(*) from public.roster r
+               where r.participant_id = participant.id and r.roster_status='active') < 23
+      )
+      -- O lote precisa ser elegivel para qualquer participante que ainda esteja
+      -- montando a composicao principal; assim o vencedor nunca fica impedido
+      -- de concluir a compra por uma posicao ja preenchida.
+      and not exists (
+        select 1 from public.participants participant
+        where participant.room_id = v_part.room_id
+          and (select count(*) from public.roster r
+               where r.participant_id = participant.id and r.roster_status='active') < 18
+          and (select count(*) from public.roster r
+               where r.participant_id = participant.id and r.roster_status='active'
+                 and r.position = c.position) >= case c.position
                    when 'Goleiro' then 2 when 'Lateral-direito' then 2
                    when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
                    when 'Volante' then 2 when 'Meio-campo' then 3
-                   when 'Atacante' then 3 else 0
-                 end
-          )
+                   when 'Atacante' then 3 else 0 end
       )
     order by random() limit 1;
   end if;
