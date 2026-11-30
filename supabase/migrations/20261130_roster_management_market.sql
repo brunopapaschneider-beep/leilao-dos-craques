@@ -424,6 +424,10 @@ begin
   order by created_at desc limit 1;
   if not found then raise exception 'Participante nao encontrado.'; end if;
   select * into v_room from public.rooms where id=v_part.room_id for update;
+  if v_room.match_state is not null
+     and coalesce(v_room.match_state->>'status','') = 'live' then
+    raise exception 'Finalize a partida antes de abrir uma reposicao.';
+  end if;
   if exists(select 1 from public.auction_lots where room_id=v_part.room_id and status='open') then
     raise exception 'Finalize o lote atual antes de abrir uma reposicao.';
   end if;
@@ -734,6 +738,19 @@ begin
   end if;
 end;
 $$;
+
+do $
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname='supabase_realtime'
+      and schemaname='public'
+      and tablename='player_transactions'
+  ) then
+    alter publication supabase_realtime add table public.player_transactions;
+  end if;
+end;
+$;
 
 notify pgrst, 'reload schema';
 
