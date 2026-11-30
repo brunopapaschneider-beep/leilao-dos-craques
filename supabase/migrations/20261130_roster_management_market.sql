@@ -241,6 +241,19 @@ begin
   if v_roster_count >= 23 then raise exception 'Seu elenco ja possui 23 jogadores.'; end if;
 
   if exists (
+    select 1 from public.roster r
+    where r.room_id=v_buyer.room_id
+      and r.participant_id=v_buyer.id
+      and r.roster_status='active'
+      and (
+        (v_roster.player_id is not null and r.player_id=v_roster.player_id)
+        or lower(trim(r.player_name))=lower(trim(v_roster.player_name))
+      )
+  ) then
+    raise exception 'Voce ja possui este jogador no elenco ativo.';
+  end if;
+
+  if exists (
     select 1 from (values
       ('Goleiro',2),('Lateral-direito',2),('Zagueiro',4),
       ('Lateral-esquerdo',2),('Volante',2),('Meio-campo',3),('Atacante',3)
@@ -480,12 +493,6 @@ begin
     where r.room_id=v_part.room_id and r.roster_status='active'
       and lower(trim(r.player_name))=lower(trim(v_player.player_name))
   ) then raise exception 'Este jogador ja esta em um dos elencos ativos.'; end if;
-  if exists(
-    select 1 from public.auction_lots l
-    where l.room_id=v_part.room_id
-      and (l.player_id=v_player.id or lower(trim(l.player_name))=lower(trim(v_player.player_name)))
-  ) then raise exception 'Este jogador ja foi ofertado nesta sala.'; end if;
-
   select count(*) into v_count from public.roster
   where room_id=v_part.room_id and participant_id=v_part.id and roster_status='active';
   if v_count>=23 then raise exception 'Seu elenco ja possui 23 jogadores ativos.'; end if;
