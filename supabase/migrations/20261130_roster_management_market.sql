@@ -499,7 +499,7 @@ begin
     where lot_id=v_lot.id and participant_id=v_other.id;
     if found and v_other_setting.bid_mode='automatic' then
       v_auto_price:=p_amount+v_other_setting.increment;
-      v_auto_balance:=v_other.budget-v_other.spent;
+      v_auto_balance:=v_other.budget-v_other.spent+v_other.market_credit;
       if v_auto_price<=v_other_setting.max_bid and v_auto_price<=v_auto_balance then
         update public.auction_lots set current_bid=v_auto_price,current_winner=v_other.id where id=v_lot.id;
         insert into public.bids(lot_id,participant_id,amount) values(v_lot.id,v_other.id,v_auto_price);
