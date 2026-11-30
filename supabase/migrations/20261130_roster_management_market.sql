@@ -29,6 +29,25 @@ alter table public.participants
   add constraint participants_market_credit_nonnegative
   check (market_credit >= 0);
 
+-- Preserva o custo original para dispensas futuras, inclusive em novas contratacoes.
+create or replace function public.set_roster_original_cost()
+returns trigger
+language plpgsql
+set search_path = public
+as $
+begin
+  if new.original_cost is null then
+    new.original_cost := coalesce(new.winning_bid,0);
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists trg_set_roster_original_cost on public.roster;
+create trigger trg_set_roster_original_cost
+before insert on public.roster
+for each row execute function public.set_roster_original_cost();
+
 create index if not exists idx_roster_active_participant
   on public.roster(room_id, participant_id, position)
   where roster_status = 'active';
@@ -758,7 +777,10 @@ begin
     set status='sold', closed_at=now(), awaiting_response_from=null, awaiting_response_at=null
     where id=v_lot.id and current_winner is not null;
     if v_lot.current_winner is null then raise exception 'Não há lance vencedor para confirmar.'; end if;
-    update public.participants set spent=spent+v_lot.current_bid where id=v_lot.current_winner;
+    update public.participants
+    set market_credit = market_credit - least(market_credit,v_lot.current_bid),
+        spent = spent + greatest(0,v_lot.current_bid-market_credit)
+    where id=v_lot.current_winner;
     insert into public.roster(room_id,participant_id,player_name,position,winning_bid)
     values(v_part.room_id,v_lot.current_winner,v_lot.player_name,v_lot.position,v_lot.current_bid);
     return jsonb_build_object('accepted',true,'declined',true,'closed',true,'winner',v_lot.current_winner);
