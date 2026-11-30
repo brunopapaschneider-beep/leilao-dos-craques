@@ -47,9 +47,12 @@ const STARTER_NEEDS = [
 
 function hasValidSquadComposition(teamRoster){
  if(teamRoster.length!==23)return false;
- return Object.entries(STARTER_SQUAD_QUOTAS).every(([position,total])=>
+ const quotasMet=Object.entries(STARTER_SQUAD_QUOTAS).every(([position,total])=>
   teamRoster.filter(p=>p.position===position).length>=total
  );
+ // São necessários ao menos três goleiros: dois na composição principal e um para o banco.
+ const hasReserveGoalkeeper=teamRoster.filter(p=>p.position==="Goleiro").length>=3;
+ return quotasMet&&hasReserveGoalkeeper;
 }
 
 function makeLineup(teamRoster){
