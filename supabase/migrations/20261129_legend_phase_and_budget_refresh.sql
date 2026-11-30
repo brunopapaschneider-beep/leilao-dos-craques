@@ -1,6 +1,8 @@
 -- Leilão dos Craques: novos orçamentos, fase das lendas e limite por participante.
 -- Aplicar no Supabase SQL Editor depois de integrar esta migration ao projeto.
 
+
+begin;
 -- Dependencias do leilao: turno, resposta a sobrelance e limites privados.
 alter table public.rooms add column if not exists draw_turn_participant_id uuid;
 alter table public.auction_lots
@@ -668,3 +670,6 @@ $$;
 grant execute on function public.create_auction_room(text, numeric, numeric, numeric) to authenticated;
 grant execute on function public.open_random_auction_lot() to authenticated;
 grant execute on function public.fill_remaining_rosters_randomly() to authenticated;
+
+notify pgrst, 'reload schema';
+commit;
