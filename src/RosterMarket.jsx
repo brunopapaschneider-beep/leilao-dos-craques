@@ -33,8 +33,10 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
     setLoadingCatalog(false);
     if(first.error||second.error){setMessage(first.error?.message||second.error?.message);return;}
     const data=[...(first.data||[]),...(second.data||[])];
-    const used=new Set(activeRoster.map(r=>r.player_name.toLocaleLowerCase("pt-BR")));
-    setCatalog(data.filter(p=>!used.has(p.player_name.toLocaleLowerCase("pt-BR"))));
+    // A identidade do atleta é o ID do catálogo, não o nome exibido.
+    // Isso preserva homônimos legítimos (ex.: dois jogadores chamados Danilo).
+    const usedIds=new Set(activeRoster.map(r=>r.player_id).filter(Boolean));
+    setCatalog(data.filter(p=>!usedIds.has(p.id)));
   }
   useEffect(()=>{loadMarket();loadCatalog();const ch=supabase.channel("market-"+roomId).on("postgres_changes",{event:"*",schema:"public",table:"player_transactions",filter:"room_id=eq."+roomId},loadMarket).subscribe();return()=>{supabase.removeChannel(ch);};},[roomId]);
   useEffect(()=>{loadCatalog();},[roster]);
