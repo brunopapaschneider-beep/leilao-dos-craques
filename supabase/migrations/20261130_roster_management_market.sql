@@ -473,7 +473,7 @@ grant execute on function public.open_replacement_auction_lot(uuid) to authentic
 
 -- Os fluxos de lance tambem reconhecem o credito recebido em vendas e dispensas.
 create or replace function public.place_auction_bid(p_amount numeric)
-returns jsonb language plpgsql security definer set search_path=public as $
+returns jsonb language plpgsql security definer set search_path=public as $$
 declare
   v_part public.participants;
   v_other public.participants;
@@ -535,7 +535,7 @@ begin
 
   return jsonb_build_object('accepted',true,'amount',p_amount,'automatic_reply',false);
 end;
-$;
+$$;
 
 create or replace function public.save_lot_proxy(
   p_lot_id uuid,
@@ -545,7 +545,7 @@ create or replace function public.save_lot_proxy(
 )
 returns jsonb
 language plpgsql security definer set search_path=public
-as $
+as $$
 declare
   v_part public.participants;
   v_other public.participants;
@@ -653,13 +653,13 @@ begin
 
   return jsonb_build_object('accepted',true,'resolved',false,'mixed_modes',true);
 end;
-$;
+$$;
 
 create or replace function public.respond_to_overbid(
   p_action text,
   p_new_max numeric default null
 )
-returns jsonb language plpgsql security definer set search_path=public as $
+returns jsonb language plpgsql security definer set search_path=public as $$
 declare
   v_part public.participants;
   v_lot public.auction_lots;
@@ -717,7 +717,7 @@ begin
     return jsonb_build_object('accepted',true,'mode','automatic','current_bid',v_price);
   end if;
 end;
-$;
+$$;
 
 notify pgrst, 'reload schema';
 
