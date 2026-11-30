@@ -236,6 +236,9 @@ begin
      and coalesce(v_room.match_state->>'status','') = 'live' then
     raise exception 'Finalize a partida antes de concluir a transferencia.';
   end if;
+  if exists (select 1 from public.auction_lots where room_id=v_buyer.room_id and status='open') then
+    raise exception 'Finalize o leilao aberto antes de concluir a transferencia.';
+  end if;
 
   select * into v_seller
   from public.participants
@@ -420,6 +423,9 @@ begin
   if v_room.match_state is not null
      and coalesce(v_room.match_state->>'status','') = 'live' then
     raise exception 'Finalize a partida antes de dispensar jogadores.';
+  end if;
+  if exists (select 1 from public.auction_lots where room_id=v_part.room_id and status='open') then
+    raise exception 'Finalize o leilao aberto antes de dispensar jogadores.';
   end if;
 
   select * into v_roster
