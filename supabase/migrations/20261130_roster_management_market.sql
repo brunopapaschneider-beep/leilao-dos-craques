@@ -503,8 +503,6 @@ declare
   v_other_setting public.lot_proxy_settings;
   v_min numeric;
   v_auto_price numeric;
-  v_auto_balance numeric;
-  v_auto_id uuid;
 begin
   if auth.uid() is null then raise exception 'Faça login primeiro.'; end if;
   select * into v_part from public.participants
@@ -514,14 +512,15 @@ begin
   select * into v_lot from public.auction_lots
   where room_id=v_part.room_id and status='open' order by created_at desc limit 1 for update;
   if not found then raise exception 'Não há lote aberto.'; end if;
+  if v_lot.awaiting_response_from is not null then
+    raise exception 'A disputa está aguardando a decisão do participante que teve seu limite superado.';
+  end if;
   select * into v_room from public.rooms where id=v_part.room_id;
-
   select * into v_my_setting from public.lot_proxy_settings
   where lot_id=v_lot.id and participant_id=v_part.id;
   if not found or v_my_setting.bid_mode<>'manual' then
     raise exception 'Ative o modo manual neste jogador antes de enviar lances manuais.';
   end if;
-
   if p_amount is null or p_amount<>trunc(p_amount) then
     raise exception 'Somente lances com valores inteiros são aceitos.';
   end if;
@@ -529,7 +528,7 @@ begin
   v_min:=case when v_lot.current_winner is null then v_lot.starting_bid
               else v_lot.current_bid+greatest(1,ceil(v_room.increment)) end;
   if p_amount<v_min then raise exception 'Lance inválido. O próximo lance inteiro mínimo é %.',v_min; end if;
-  if p_amount>(v_part.budget-v_part.spent+v_part.market_credit) then raise exception 'Saldo insuficiente.'; end if;
+  if p_amount>(v_part.budget-v_part.spent+v_part.market_credit+v_part.market_credit) then raise exception 'Saldo insuficiente.'; end if;
 
   update public.auction_lots set current_bid=p_amount,current_winner=v_part.id where id=v_lot.id;
   insert into public.bids(lot_id,participant_id,amount) values(v_lot.id,v_part.id,p_amount);
@@ -542,17 +541,20 @@ begin
     where lot_id=v_lot.id and participant_id=v_other.id;
     if found and v_other_setting.bid_mode='automatic' then
       v_auto_price:=p_amount+v_other_setting.increment;
-      v_auto_balance:=v_other.budget-v_other.spent+v_other.market_credit;
-      if v_auto_price<=v_other_setting.max_bid and v_auto_price<=v_auto_balance then
+      if v_auto_price<=v_other_setting.max_bid
+         and v_auto_price<=(v_other.budget-v_other.spent+v_other.market_credit+v_other.market_credit) then
         update public.auction_lots set current_bid=v_auto_price,current_winner=v_other.id where id=v_lot.id;
         insert into public.bids(lot_id,participant_id,amount) values(v_lot.id,v_other.id,v_auto_price);
         update public.participants set passed_lot_id=null where id=v_other.id;
-        return jsonb_build_object('accepted',true,'amount',p_amount,
-          'automatic_reply',true,'current_bid',v_auto_price);
+        return jsonb_build_object('accepted',true,'automatic_reply',true,'current_bid',v_auto_price);
+      else
+        update public.auction_lots
+        set awaiting_response_from=v_other.id, awaiting_response_at=now()
+        where id=v_lot.id;
+        return jsonb_build_object('accepted',true,'awaiting_response',true,'current_bid',p_amount);
       end if;
     end if;
   end if;
-
   return jsonb_build_object('accepted',true,'amount',p_amount,'automatic_reply',false);
 end;
 $$;
