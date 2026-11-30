@@ -465,7 +465,7 @@ begin
   end if;
   if exists(select 1 from public.participants p where p.room_id=v_host.room_id
     and (select count(*) from public.roster r where r.room_id=p.room_id and r.participant_id=p.id
-      and coalesce(r.roster_status,'active')='active')<3) then
+      and coalesce(r.roster_status,'active')='active' and r.is_legend)<3) then
     raise exception 'Os dois participantes precisam completar as tres lendas antes do preenchimento final.';
   end if;
   if exists(select 1 from public.participants p where p.room_id=v_host.room_id
