@@ -34,7 +34,7 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
     setCatalog((data||[]).filter(p=>!used.has(p.player_name.toLocaleLowerCase("pt-BR"))));
   }
   useEffect(()=>{loadMarket();loadCatalog();const ch=supabase.channel("market-"+roomId).on("postgres_changes",{event:"*",schema:"public",table:"player_transactions",filter:"room_id=eq."+roomId},loadMarket).subscribe();return()=>{supabase.removeChannel(ch);};},[roomId]);
-  useEffect(()=>{loadCatalog();},[roster.length]);
+  useEffect(()=>{loadCatalog();},[roster]);
 
   async function rpc(fn,args,success){
     setBusy(true);setMessage("");
