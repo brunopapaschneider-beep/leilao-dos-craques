@@ -29,7 +29,12 @@ function makeLineup(teamRoster){
  const used=new Set(),starters=[];
  needs.forEach(([position,count])=>teamRoster.filter(p=>p.position===position&&!used.has(p.id)).sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).slice(0,count).forEach(p=>{used.add(p.id);starters.push({...p,fatigue:0});}));
  if(starters.length<11)teamRoster.filter(p=>!used.has(p.id)).sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).slice(0,11-starters.length).forEach(p=>{used.add(p.id);starters.push({...p,fatigue:0});});
- return {starters,bench:teamRoster.filter(p=>!used.has(p.id)).map(p=>({...p,fatigue:0}))};
+ const remaining=teamRoster.filter(p=>!used.has(p.id));
+ const reserveKeeper=remaining.filter(p=>p.position==="Goleiro").sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).slice(0,1);
+ const reserveIds=new Set(reserveKeeper.map(p=>p.id));
+ const otherReserves=remaining.filter(p=>!reserveIds.has(p.id)).sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).slice(0,5-reserveKeeper.length);
+ const bench=[...reserveKeeper,...otherReserves].map(p=>({...p,fatigue:0}));
+ return {starters,bench};
 }
 function newTeam(participant,teamRoster){
  return {participant,...makeLineup(teamRoster),coach:COACHES[Math.floor(Math.random()*COACHES.length)],tactic:"equilibrado",formation:"4-4-2",substitutions:0,subWindows:0,lastSubMinute:null,subLog:[]};
