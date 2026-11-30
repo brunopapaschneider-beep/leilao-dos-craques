@@ -40,19 +40,23 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
     setBusy(true);setMessage("");
     const {data,error}=await supabase.rpc(fn,args);
     setBusy(false);
-    if(error){setMessage(error.message);return;}
+    if(error){setMessage(error.message);return false;}
     setMessage(success);
     await loadMarket();await onRefresh?.();
+    return true;
   }
   async function createOffer(){
     const price=Number(askingPrice);
     if(!selected||!other)return setMessage("Selecione um jogador e confirme o outro participante.");
     if(!Number.isFinite(price)||price<=0)return setMessage("Informe um preco de venda maior que zero.");
-    await rpc("create_player_sale_offer",{p_roster_id:selected.id,p_buyer_id:other.id,p_asking_price:price},"Proposta enviada. O comprador precisa aceitar para concluir a transferencia.");
-    setSalePlayer("");setAskingPrice("");
+    const ok=await rpc("create_player_sale_offer",{p_roster_id:selected.id,p_buyer_id:other.id,p_asking_price:price},"Proposta enviada. O comprador precisa aceitar para concluir a transferencia.");
+    if(ok){setSalePlayer("");setAskingPrice("");}
   }
   async function respond(id,accept){
     await rpc("respond_player_sale_offer",{p_transaction_id:id,p_accept:accept},accept?"Compra concluida e jogador transferido.":"Proposta recusada.");
+  }
+  async function cancel(id){
+    await rpc("cancel_player_sale_offer",{p_transaction_id:id},"Proposta cancelada.");
   }
   async function release(id){
     if(!window.confirm("Dispensar este jogador e receber de volta 100% do custo original?"))return;
@@ -60,8 +64,8 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
   }
   async function replace(){
     if(!selectedPlayer)return setMessage("Escolha um jogador do catalogo.");
-    await rpc("open_replacement_auction_lot",{p_player_id:selectedPlayer},"Lote de reposicao aberto. A contratacao seguira pelo leilao normal.");
-    setSelectedPlayer("");
+    const ok=await rpc("open_replacement_auction_lot",{p_player_id:selectedPlayer},"Lote de reposicao aberto. A contratacao seguira pelo leilao normal.");
+    if(ok)setSelectedPlayer("");
   }
   const statusLabel={pending:"Pendente",accepted:"Concluida",rejected:"Recusada",cancelled:"Cancelada",completed:"Concluida"};
   return <article className="panel market-panel">
