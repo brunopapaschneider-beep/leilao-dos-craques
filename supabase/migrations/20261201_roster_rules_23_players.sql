@@ -83,6 +83,7 @@ declare
   v_superstar boolean;
   v_count integer;
   v_exclude uuid;
+  v_has_catalog boolean:=false;
 begin
   if coalesce(new.roster_status,'active')<>'active' then return new; end if;
   if tg_op='UPDATE' then
@@ -97,9 +98,10 @@ begin
 
   if new.player_id is not null then
     select * into v_catalog from public.player_catalog where id=new.player_id;
+    v_has_catalog:=found;
   end if;
 
-  if found then
+  if v_has_catalog then
     v_legend:=coalesce(v_catalog.is_legend,false);
     v_superstar:=coalesce(v_catalog.is_superstar,false);
     new.player_name:=v_catalog.player_name;
@@ -503,12 +505,17 @@ begin
         and l.status in ('open','sold') and
         (l.player_id=c.id or (l.player_id is null and lower(trim(l.player_name))=lower(trim(c.player_name)))))
       and (
-        v_target_count>=18
-        or (select count(*) from public.roster r where r.room_id=v_host.room_id and r.participant_id=v_target.id
-          and coalesce(r.roster_status,'active')='active' and r.position=c.position)
+        (v_target_count>=18 and (
+          (select count(*) from public.roster r where r.room_id=v_host.room_id
+            and r.participant_id=v_target.id and coalesce(r.roster_status,'active')='active'
+            and r.position='Goleiro')>=3 or c.position='Goleiro'
+        ))
+        or (v_target_count<18 and
+          (select count(*) from public.roster r where r.room_id=v_host.room_id and r.participant_id=v_target.id
+            and coalesce(r.roster_status,'active')='active' and r.position=c.position)
           < case c.position when 'Goleiro' then 2 when 'Lateral-direito' then 2
             when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2 when 'Volante' then 2
-            when 'Meio-campo' then 3 when 'Atacante' then 3 else 0 end
+            when 'Meio-campo' then 3 when 'Atacante' then 3 else 0 end)
       )
     order by
       case when v_target_count<18 then
