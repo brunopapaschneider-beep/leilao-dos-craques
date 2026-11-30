@@ -747,6 +747,7 @@ declare
   v_winner_setting public.lot_proxy_settings;
   v_loser_setting public.lot_proxy_settings;
   v_price numeric(12,2);
+  v_single_eligible boolean:=false;
 begin
   if auth.uid() is null then raise exception 'Faça login primeiro.'; end if;
   if p_mode not in ('automatic','manual') then raise exception 'Modo de lance inválido.'; end if;
@@ -807,11 +808,13 @@ begin
        and not public.can_acquire_catalog_player(v_other.room_id,v_other.id,v_lot.player_id) then
       v_winner:=v_part; v_loser:=v_other;
       v_winner_setting:=v_my; v_loser_setting:=v_other_setting;
+      v_single_eligible:=true;
     elsif v_lot.player_id is not null
        and not public.can_acquire_catalog_player(v_part.room_id,v_part.id,v_lot.player_id)
        and public.can_acquire_catalog_player(v_other.room_id,v_other.id,v_lot.player_id) then
       v_winner:=v_other; v_loser:=v_part;
       v_winner_setting:=v_other_setting; v_loser_setting:=v_my;
+      v_single_eligible:=true;
     elsif v_lot.player_id is not null
        and not public.can_acquire_catalog_player(v_part.room_id,v_part.id,v_lot.player_id)
        and not public.can_acquire_catalog_player(v_other.room_id,v_other.id,v_lot.player_id) then
@@ -826,9 +829,14 @@ begin
       v_winner_setting:=v_other_setting; v_loser_setting:=v_my;
     end if;
 
-    v_price:=greatest(v_lot.starting_bid,v_loser_setting.max_bid+v_winner_setting.increment);
-    if v_lot.current_winner=v_loser.id then
-      v_price:=greatest(v_price,v_lot.current_bid+v_winner_setting.increment);
+    if v_single_eligible then
+      -- O teto do participante inelegivel nao deve inflar o preco da contratacao.
+      v_price:=v_lot.starting_bid;
+    else
+      v_price:=greatest(v_lot.starting_bid,v_loser_setting.max_bid+v_winner_setting.increment);
+      if v_lot.current_winner=v_loser.id then
+        v_price:=greatest(v_price,v_lot.current_bid+v_winner_setting.increment);
+      end if;
     end if;
 
     if v_price<=v_winner_setting.max_bid
@@ -846,14 +854,16 @@ begin
 
   -- Se um modo automático for configurado depois de um lance manual,
   -- ele responde imediatamente se ainda tiver teto e saldo.
-  if v_my.bid_mode='automatic' and v_lot.current_winner=v_other.id then
+  if v_my.bid_mode='automatic' and v_lot.current_winner=v_other.id
+     and (v_lot.player_id is null or public.can_acquire_catalog_player(v_part.room_id,v_part.id,v_lot.player_id)) then
     v_price:=v_lot.current_bid+v_my.increment;
     if v_price<=v_my.max_bid and v_price<=(v_part.budget-v_part.spent+v_part.market_credit) then
       update public.auction_lots set current_bid=v_price,current_winner=v_part.id where id=v_lot.id;
       insert into public.bids(lot_id,participant_id,amount) values(v_lot.id,v_part.id,v_price);
       return jsonb_build_object('accepted',true,'automatic_reply',true,'current_bid',v_price);
     end if;
-  elsif v_other_setting.bid_mode='automatic' and v_lot.current_winner=v_part.id then
+  elsif v_other_setting.bid_mode='automatic' and v_lot.current_winner=v_part.id
+     and (v_lot.player_id is null or public.can_acquire_catalog_player(v_other.room_id,v_other.id,v_lot.player_id)) then
     v_price:=v_lot.current_bid+v_other_setting.increment;
     if v_price<=v_other_setting.max_bid and v_price<=(v_other.budget-v_other.spent+v_other.market_credit) then
       update public.auction_lots set current_bid=v_price,current_winner=v_other.id where id=v_lot.id;
