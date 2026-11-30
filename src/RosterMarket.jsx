@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, BadgeDollarSign, RefreshCw, UserRoundX } from "lucide-react";
+import { ArrowLeftRight, DollarSign, RefreshCw, UserX } from "lucide-react";
 
 const money = n => new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"}).format(Number(n||0));
 
@@ -78,7 +78,7 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
       <div><small>Credito de mercado</small><b>{money(participant?.market_credit)}</b></div>
     </div>
     <div className="market-section">
-      <h4><BadgeDollarSign size={17}/> Venda manual</h4>
+      <h4><DollarSign size={17}/> Venda manual</h4>
       <label>Jogador do seu elenco</label>
       <select value={salePlayer} onChange={e=>setSalePlayer(e.target.value)}>
         <option value="">Selecione um jogador</option>
@@ -94,7 +94,7 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
       {incoming.map(o=><div className="market-offer" key={o.id}><div><b>{roster.find(r=>r.id===o.roster_id)?.player_name||"Jogador"}</b><small>{participants.find(p=>p.id===o.seller_id)?.display_name||"Adversario"} • {money(o.amount)}</small></div><div className="decision-actions"><button className="primary" disabled={busy||!!lot||myRoster.length>=23} onClick={()=>respond(o.id,true)}>Aceitar</button><button className="danger" disabled={busy} onClick={()=>respond(o.id,false)}>Recusar</button></div></div>)}
     </div>}
     <div className="market-section">
-      <h4><UserRoundX size={17}/> Dispensa integral</h4>
+      <h4><UserX size={17}/> Dispensa integral</h4>
       <p>Ao dispensar, voce recebe 100% do custo original como credito de mercado.</p>
       <div className="market-release-list">{myRoster.map(p=><div className="bid-row" key={p.id}><span>{p.player_name}<small>{p.position} • custo original {money(p.original_cost??p.winning_bid)}</small></span><button className="danger" disabled={busy||!!lot} onClick={()=>release(p.id)}>Dispensar</button></div>)}</div>
     </div>
