@@ -582,8 +582,8 @@ begin
   if (select count(*) from public.participants where room_id=v_part.room_id) <> 2 then
     raise exception 'A sala precisa ter exatamente dois participantes.';
   end if;
-  if v_part.budget-v_part.spent+v_part.market_credit <= 0 then
-    raise exception 'Saldo insuficiente para abrir um leilao de reposicao.';
+  if v_part.budget-v_part.spent+v_part.market_credit < 1 then
+    raise exception 'Saldo insuficiente: o lance inicial de reposicao e R$ 1,00.';
   end if;
   if v_room.match_state is not null
      and coalesce(v_room.match_state->>'status','') = 'live' then
