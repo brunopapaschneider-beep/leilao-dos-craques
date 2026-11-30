@@ -286,8 +286,10 @@ export default function App() {
   }
 
   async function completeRostersRandomly() {
-    if (!isHost || !completionReady || lot) return;
-    await runRpc("fill_remaining_rosters_randomly", {});
+    if (!isHost || !completionReady || lot || !participant?.id) return;
+    await runRpc("fill_remaining_rosters_randomly", {
+      p_participant_id: participant.id
+    });
   }
 
   async function bid() {
