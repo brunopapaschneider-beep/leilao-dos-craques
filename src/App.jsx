@@ -108,7 +108,7 @@ export default function App() {
   const myTop = highest?.participant_id === participant?.id;
   const mySpent = Number(participant?.spent || 0);
   const myBalance = Math.max(0, Number(participant?.budget || 0) - mySpent + Number(participant?.market_credit || 0));
-  const rosterCounts = useMemo(() => participants.map(p => ({...p, rosterCount: activeRoster.filter(r => r.participant_id === p.id).length, legendCount: activeRoster.filter(r => r.participant_id === p.id && r.is_legend).length, balance: Math.max(0, Number(p.budget || 0) - Number(p.spent || 0) + Number(p.market_credit || 0))})), [participants, roster]);
+  const rosterCounts = useMemo(() => participants.map(p => ({...p, rosterCount: activeRoster.filter(r => r.participant_id === p.id).length, legendCount: activeRoster.filter(r => r.participant_id === p.id && r.is_legend).length, balance: Math.max(0, Number(p.budget || 0) - Number(p.spent || 0) + Number(p.market_credit || 0))})), [participants, activeRoster]);
   const myLegendCount = activeRoster.filter(r => r.participant_id === participant?.id && r.is_legend).length;
   const myLegendLimitReached = myLegendCount >= 3;
   const bothLegendLimitsReached = legendCounts.length === 2 && legendCounts.every(p => p.count >= 3);
