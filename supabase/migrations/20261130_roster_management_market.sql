@@ -811,7 +811,61 @@ begin
 end;
 $$;
 
-do $
+-- Encerramento do lote com consumo do credito de mercado antes do orcamento base.
+create or replace function public.pass_auction_lot()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_part public.participants;
+  v_lot public.auction_lots;
+  v_count integer;
+begin
+  if auth.uid() is null then raise exception 'Faca login primeiro.'; end if;
+
+  select * into v_part from public.participants
+  where user_id=auth.uid()
+  order by created_at desc limit 1
+  for update;
+  if not found then raise exception 'Participante nao encontrado.'; end if;
+
+  select * into v_lot from public.auction_lots
+  where room_id=v_part.room_id and status='open'
+  order by created_at desc limit 1
+  for update;
+  if not found then raise exception 'Nao ha lote aberto.'; end if;
+
+  if v_lot.current_winner is not null then
+    if v_lot.current_winner=v_part.id then
+      raise exception 'Voce esta com o maior lance; aguarde o adversario passar ou cobrir.';
+    end if;
+    update public.auction_lots
+    set status='sold',closed_at=now()
+    where id=v_lot.id;
+    update public.participants
+    set market_credit=market_credit-least(market_credit,v_lot.current_bid),
+        spent=spent+greatest(0,v_lot.current_bid-market_credit)
+    where id=v_lot.current_winner;
+    insert into public.roster(room_id,participant_id,player_name,position,winning_bid)
+    values(v_part.room_id,v_lot.current_winner,v_lot.player_name,v_lot.position,v_lot.current_bid);
+    return jsonb_build_object('passed',true,'closed',true,'winner',v_lot.current_winner);
+  end if;
+
+  update public.participants set passed_lot_id=v_lot.id where id=v_part.id;
+  select count(*) into v_count from public.participants
+  where room_id=v_part.room_id and passed_lot_id=v_lot.id;
+  if v_count>=2 then
+    update public.auction_lots set status='unsold',closed_at=now() where id=v_lot.id;
+  end if;
+  return jsonb_build_object('passed',true,'closed',v_count>=2);
+end;
+$$;
+
+grant execute on function public.pass_auction_lot() to authenticated;
+
+do $$
 begin
   if not exists (
     select 1 from pg_publication_tables
