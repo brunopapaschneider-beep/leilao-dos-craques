@@ -83,6 +83,7 @@ declare
   v_buyer public.participants;
   v_roster public.roster;
   v_room public.rooms;
+  v_room_id uuid;
   v_offer uuid;
 begin
   if auth.uid() is null then raise exception 'Faca login para negociar jogadores.'; end if;
@@ -90,13 +91,23 @@ begin
     raise exception 'Informe um valor de venda maior que zero.';
   end if;
 
-  select * into v_seller
+  select room_id into v_room_id
   from public.participants
   where user_id = auth.uid()
   order by created_at desc
+  limit 1;
+  if v_room_id is null then raise exception 'Participante vendedor nao encontrado.'; end if;
+
+  -- Todas as operacoes do mercado bloqueiam primeiro a sala, evitando deadlocks cruzados.
+  select * into v_room from public.rooms where id = v_room_id for update;
+  if not found then raise exception 'Sala nao encontrada.'; end if;
+
+  select * into v_seller
+  from public.participants
+  where user_id = auth.uid() and room_id = v_room_id
+  order by created_at desc
   limit 1
   for update;
-  if not found then raise exception 'Participante vendedor nao encontrado.'; end if;
 
   select * into v_roster
   from public.roster
@@ -113,7 +124,6 @@ begin
     and id <> v_seller.id;
   if not found then raise exception 'Comprador invalido para esta sala.'; end if;
 
-  select * into v_room from public.rooms where id = v_seller.room_id for update;
   if v_room.match_state is not null
      and coalesce(v_room.match_state->>'status','') = 'live' then
     raise exception 'Finalize a partida antes de negociar jogadores.';
@@ -158,14 +168,29 @@ declare
   v_credit_used numeric(12,2);
   v_budget_used numeric(12,2);
   v_balance numeric(12,2);
+  v_room_id uuid;
   v_legend_count integer;
   v_roster_count integer;
 begin
   if auth.uid() is null then raise exception 'Faca login para responder a proposta.'; end if;
 
+  select pt.room_id into v_room_id
+  from public.player_transactions pt
+  join public.participants p on p.id = pt.buyer_id
+  where pt.id = p_transaction_id
+    and p.user_id = auth.uid()
+    and pt.transaction_type = 'sale'
+    and pt.status = 'pending';
+  if v_room_id is null then
+    raise exception 'Proposta inexistente, encerrada ou nao destinada a voce.';
+  end if;
+
+  select * into v_room from public.rooms where id = v_room_id for update;
+  if not found then raise exception 'Sala nao encontrada.'; end if;
+
   select * into v_buyer
   from public.participants
-  where user_id = auth.uid()
+  where user_id = auth.uid() and room_id = v_room_id
   order by created_at desc
   limit 1
   for update;
@@ -188,7 +213,6 @@ begin
     return jsonb_build_object('accepted', false, 'status', 'rejected');
   end if;
 
-  select * into v_room from public.rooms where id = v_buyer.room_id for update;
   if v_room.match_state is not null
      and coalesce(v_room.match_state->>'status','') = 'live' then
     raise exception 'Finalize a partida antes de concluir a transferencia.';
@@ -278,18 +302,26 @@ declare
   v_room public.rooms;
   v_roster public.roster;
   v_refund numeric(12,2);
+  v_room_id uuid;
 begin
   if auth.uid() is null then raise exception 'Faca login para dispensar jogadores.'; end if;
 
-  select * into v_part
+  select room_id into v_room_id
   from public.participants
   where user_id = auth.uid()
   order by created_at desc
+  limit 1;
+  if v_room_id is null then raise exception 'Participante nao encontrado.'; end if;
+
+  select * into v_room from public.rooms where id = v_room_id for update;
+  if not found then raise exception 'Sala nao encontrada.'; end if;
+
+  select * into v_part
+  from public.participants
+  where user_id = auth.uid() and room_id = v_room_id
+  order by created_at desc
   limit 1
   for update;
-  if not found then raise exception 'Participante nao encontrado.'; end if;
-
-  select * into v_room from public.rooms where id = v_part.room_id for update;
   if v_room.match_state is not null
      and coalesce(v_room.match_state->>'status','') = 'live' then
     raise exception 'Finalize a partida antes de dispensar jogadores.';
