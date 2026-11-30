@@ -436,6 +436,13 @@ begin
   select count(*) into v_count from public.roster
   where room_id=v_part.room_id and participant_id=v_part.id and roster_status='active';
   if v_count>=23 then raise exception 'Seu elenco ja possui 23 jogadores ativos.'; end if;
+  if v_player.is_legend and (
+    select count(*) from public.roster r
+    where r.room_id=v_part.room_id and r.participant_id=v_part.id
+      and r.roster_status='active' and r.is_legend
+  ) >= 3 then
+    raise exception 'Voce ja atingiu o limite de tres lendas.';
+  end if;
 
   select count(*) into v_position_count from public.roster
   where room_id=v_part.room_id and participant_id=v_part.id
