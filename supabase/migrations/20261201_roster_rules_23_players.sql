@@ -652,7 +652,7 @@ begin
   update public.rooms set status='active' where id=v_part.room_id;
   return v_lot.id;
 end;
-$;
+$$;
 
 create or replace function public.place_auction_bid(p_amount numeric)
 returns jsonb language plpgsql security definer set search_path=public as $
@@ -725,7 +725,7 @@ begin
   end if;
   return jsonb_build_object('accepted',true,'amount',p_amount,'automatic_reply',false);
 end;
-$;
+$$;
 
 create or replace function public.save_lot_proxy(
   p_lot_id uuid,
@@ -874,7 +874,7 @@ begin
 
   return jsonb_build_object('accepted',true,'resolved',false,'mixed_modes',true);
 end;
-$;
+$$;
 
 -- Transferencia entre participantes: valida ID, posicao, lendas e superestrelas antes de cobrar.
 create or replace function public.respond_player_sale_offer(
@@ -1074,7 +1074,7 @@ begin
     'roster_id', v_roster.id
   );
 end;
-$;
+$$;
 
 grant execute on function public.respond_player_sale_offer(uuid,boolean) to authenticated;
 
