@@ -55,7 +55,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare
   v_position_count integer;
   v_required integer;
@@ -123,7 +123,7 @@ begin
 
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists trg_guard_roster_position_quota on public.roster;
 create trigger trg_guard_roster_position_quota
