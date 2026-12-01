@@ -83,6 +83,7 @@ export default function App() {
   const [myPrivate, setMyPrivate] = useState(null);
   const [myProxy, setMyProxy] = useState(null);
   const [bidMode, setBidMode] = useState("automatic");
+  const [bidModeTouched, setBidModeTouched] = useState(false);
 
   const participant = useMemo(() => participants.find(p => p.id === profile?.participant_id), [participants, profile]);
   const isHost = participant?.is_host === true;
@@ -178,8 +179,11 @@ export default function App() {
     if (l.data) {
       const {data: proxy} = await supabase.rpc("get_my_lot_proxy_setting", {p_lot_id:l.data.id});
       setMyProxy(proxy?.configured ? {lot_id:l.data.id, mode:proxy.mode || "automatic", max_bid:proxy.max_bid == null ? null : Number(proxy.max_bid), increment:Number(proxy.increment)} : null);
-      setBidMode(proxy?.mode || "automatic");
-    } else { setMyProxy(null); setBidMode("automatic"); }
+      if (!bidModeTouched) setBidMode(proxy?.configured ? (proxy.mode || "automatic") : "automatic");
+    } else {
+      setMyProxy(null);
+      if (!bidModeTouched) setBidMode("automatic");
+    }
   }
 
   useEffect(() => {
@@ -270,6 +274,7 @@ export default function App() {
     if (error) return setMessage(errText(error));
     setMyPrivate(bidMode === "automatic" ? {max_bid:Number(limit)} : null);
     setMyProxy({lot_id:lot.id, mode:bidMode, max_bid:bidMode === "automatic" ? Number(limit) : null, increment:Number(increment)});
+    setBidModeTouched(false);
     if (data?.resolved && data?.covered) {
       setMessage(data.you_won ? "Disputa automática concluída: você venceu pelo menor valor necessário." : "O adversário venceu automaticamente pelo menor valor necessário.");
     } else if (data?.automatic_reply) {
@@ -362,7 +367,7 @@ export default function App() {
             <div className="muted">Maior lance público</div>
             {myBalance > 0 ? (lot.is_legend && myLegendLimitReached ? <div className="notice small">Você já contratou 3 lendas. Não pode disputar outra lenda, mas pode continuar na fase seguinte.</div> : <>
               <div className="bid-settings bid-settings-mode">
-                <div className="mode-picker"><label>Como deseja disputar este jogador?</label><select value={bidMode} onChange={e=>setBidMode(e.target.value)}><option value="automatic">Automático — o sistema oferece por mim</option><option value="manual">Manual — eu escolho cada lance</option></select></div>
+                <div className="mode-picker"><label>Como deseja disputar este jogador?</label><select value={bidMode} onChange={e=>{setBidMode(e.target.value);setBidModeTouched(true);}}><option value="automatic">Automático — o sistema oferece por mim</option><option value="manual">Manual — eu escolho cada lance</option></select></div>
                 {bidMode === "automatic" ? <>
                   <div><label>Meu valor máximo (R$)</label><input type="number" min="1" max={myBalance} step="1" value={limit} onChange={e=>setLimit(e.target.value)}/></div>
                   <div><label>Incremento automático (R$)</label><input type="number" min="1" step="1" value={increment} onChange={e=>setIncrement(e.target.value)}/></div>
