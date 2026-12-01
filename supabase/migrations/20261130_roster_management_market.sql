@@ -317,6 +317,7 @@ declare
   v_room_id uuid;
   v_legend_count integer;
   v_roster_count integer;
+  v_required_position integer;
 begin
   if auth.uid() is null then raise exception 'Faca login para responder a proposta.'; end if;
 
@@ -417,11 +418,17 @@ begin
       and participant_id = v_buyer.id
       and roster_status = 'active'
       and position = v_roster.position;
-    if v_legend_count >= case v_roster.position
-      when 'Goleiro' then 2 when 'Lateral-direito' then 2
-      when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
-      when 'Volante' then 2 when 'Meio-campo' then 3
-      when 'Atacante' then 3 else 0 end then
+    v_required_position := case v_roster.position
+      when 'Goleiro' then 2
+      when 'Lateral-direito' then 2
+      when 'Zagueiro' then 4
+      when 'Lateral-esquerdo' then 2
+      when 'Volante' then 2
+      when 'Meio-campo' then 3
+      when 'Atacante' then 3
+      else 0
+    end;
+    if v_legend_count >= v_required_position then
       raise exception 'A transferencia deve preencher primeiro uma vaga da composicao principal.';
     end if;
   end if;
