@@ -123,8 +123,8 @@ begin
 
   if v_phase = 'legends' then
     if v_part_legends >= 3 and v_other_legends >= 3 then
-      v_phase := 'players';
-      update public.rooms set auction_phase = 'players' where id = v_part.room_id;
+      v_phase := 'legends_complete';
+      update public.rooms set auction_phase = 'legends_complete' where id = v_part.room_id;
     else
       select count(*), (array_agg(p.id order by p.created_at, p.id))[1]
       into v_remaining_count, v_remaining_id
@@ -194,8 +194,7 @@ begin
     order by random() limit 1;
 
     if not found then
-      v_phase := 'players';
-      update public.rooms set auction_phase = 'players' where id = v_part.room_id;
+      raise exception 'Não há lendas inéditas disponíveis no catálogo para completar as vagas restantes. Revise o catálogo antes de continuar.';
     end if;
   end if;
 
