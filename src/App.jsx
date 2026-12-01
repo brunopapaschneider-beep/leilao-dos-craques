@@ -85,6 +85,7 @@ export default function App() {
   const [bidMode, setBidMode] = useState("automatic");
   const [bidModeTouched, setBidModeTouched] = useState(false);
   const bidModeTouchedRef = useRef(false);
+  const saveLimitInFlightRef = useRef(false);
 
   const participant = useMemo(() => participants.find(p => p.id === profile?.participant_id), [participants, profile]);
   const isHost = participant?.is_host === true;
@@ -276,32 +277,53 @@ export default function App() {
   }
 
   async function setMyLimit() {
+    if (saveLimitInFlightRef.current) return;
     if (lot?.is_legend && myLegendLimitReached) return setMessage("Você já contratou 3 lendas e não pode disputar outra.");
     if (myBalance <= 0) return setMessage("Seu saldo está zerado. Você não pode configurar lances.");
     if (!lot?.id) return setMessage("Não há jogador em disputa.");
-    setBusy(true); setMessage("");
-    const {data,error} = await supabase.rpc("save_lot_proxy", {
-      p_lot_id: lot.id,
-      p_max_bid: bidMode === "automatic" ? Number(limit) : null,
-      p_increment: Number(increment),
-      p_mode: bidMode
-    });
-    setBusy(false);
-    if (error) return setMessage(errText(error));
-    setMyPrivate(bidMode === "automatic" ? {max_bid:Number(limit)} : null);
-    setMyProxy({lot_id:lot.id, mode:bidMode, max_bid:bidMode === "automatic" ? Number(limit) : null, increment:Number(increment)});
-    setBidModeTouched(false);
-    bidModeTouchedRef.current = false;
-    if (data?.resolved && data?.covered) {
-      setMessage(data.you_won ? "Disputa automática concluída: você venceu pelo menor valor necessário." : "O adversário venceu automaticamente pelo menor valor necessário.");
-    } else if (data?.automatic_reply) {
-      setMessage("Configuração salva. O lance automático respondeu à oferta manual.");
-    } else if (bidMode === "manual") {
-      setMessage("Modo manual ativado. Agora você decide quando e quanto ofertar.");
-    } else {
-      setMessage(data?.waiting_for_opponent ? "Modo automático salvo em sigilo. Aguardando a configuração do adversário." : "Configuração automática salva. O sistema responderá aos lances manuais dentro do seu limite.");
+
+    // Trava síncrona: impede cliques repetidos antes do React atualizar "busy".
+    saveLimitInFlightRef.current = true;
+    setBusy(true);
+    setMessage("");
+
+    try {
+      const {data,error} = await supabase.rpc("save_lot_proxy", {
+        p_lot_id: lot.id,
+        p_max_bid: bidMode === "automatic" ? Number(limit) : null,
+        p_increment: Number(increment),
+        p_mode: bidMode
+      });
+
+      if (error) {
+        setMessage(errText(error));
+        return;
+      }
+
+      setMyPrivate(bidMode === "automatic" ? {max_bid:Number(limit)} : null);
+      setMyProxy({lot_id:lot.id, mode:bidMode, max_bid:bidMode === "automatic" ? Number(limit) : null, increment:Number(increment)});
+      setBidModeTouched(false);
+      bidModeTouchedRef.current = false;
+
+      if (data?.resolved && data?.covered) {
+        setMessage(data.already_resolved
+          ? (data.you_won ? "Disputa automática já estava concluída: você venceu." : "Disputa automática já estava concluída: o adversário venceu.")
+          : (data.you_won ? "Disputa automática concluída: você venceu pelo menor valor necessário." : "O adversário venceu automaticamente pelo menor valor necessário."));
+      } else if (data?.automatic_reply) {
+        setMessage("Configuração salva. O lance automático respondeu à oferta manual.");
+      } else if (bidMode === "manual") {
+        setMessage("Modo manual ativado. Agora você decide quando e quanto ofertar.");
+      } else {
+        setMessage(data?.waiting_for_opponent ? "Modo automático salvo em sigilo. Aguardando a configuração do adversário." : "Configuração automática salva. O sistema responderá aos lances manuais dentro do seu limite.");
+      }
+
+      if (profile) await loadRoom(profile.room_id, profile.participant_id);
+    } catch (e) {
+      setMessage(errText(e));
+    } finally {
+      saveLimitInFlightRef.current = false;
+      setBusy(false);
     }
-    if (profile) await loadRoom(profile.room_id, profile.participant_id);
   }
 
   async function openLot() {
