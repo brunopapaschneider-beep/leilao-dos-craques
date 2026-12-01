@@ -73,13 +73,20 @@ begin
             raise exception 'Não há lance vencedor para confirmar.';
         end if;
 
-        -- Busca os dados originais do catálogo quando disponíveis.
-        if v_lot.player_id is not null then
-            select *
-            into v_catalog
-            from public.player_catalog
-            where id = v_lot.player_id;
-        end if;
+        -- Busca os dados originais do catálogo por ID e, como fallback,
+        -- pelo nome normalizado. Isso também identifica lendas em lotes
+        -- antigos que não tenham player_id preenchido.
+        select *
+        into v_catalog
+        from public.player_catalog
+        where (
+            v_lot.player_id is not null
+            and id = v_lot.player_id
+        )
+        or lower(trim(player_name)) = lower(trim(v_lot.player_name))
+        order by
+            case when id = v_lot.player_id then 0 else 1 end
+        limit 1;
 
         -- Fecha o lote dentro da mesma transação da contratação.
         update public.auction_lots
