@@ -195,7 +195,7 @@ export default function App() {
           increment: Number(proxy.increment)
         } : null);
       }
-      if (!bidModeTouchedRef.current) setBidMode(proxy?.configured ? (proxy.mode || "automatic") : "automatic");
+      if (!bidModeTouchedRef.current) setBidMode(proxy?.bid_mode || "automatic");
     } else {
       setMyProxy(null);
       if (!bidModeTouchedRef.current) setBidMode("automatic");
