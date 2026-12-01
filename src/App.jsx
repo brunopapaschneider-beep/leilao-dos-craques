@@ -178,8 +178,23 @@ export default function App() {
     const {data: priv} = await supabase.rpc("get_my_private_limit");
     setMyPrivate(priv == null ? null : {max_bid:Number(priv)});
     if (l.data) {
-      const {data: proxy} = await supabase.rpc("get_my_lot_proxy_setting", {p_lot_id:l.data.id});
-      setMyProxy(proxy?.configured ? {lot_id:l.data.id, mode:proxy.mode || "automatic", max_bid:proxy.max_bid == null ? null : Number(proxy.max_bid), increment:Number(proxy.increment)} : null);
+      const {data: proxy, error: proxyError} = await supabase
+        .from("lot_proxy_settings")
+        .select("lot_id,participant_id,bid_mode,max_bid,increment")
+        .eq("lot_id", l.data.id)
+        .eq("participant_id", participantId)
+        .maybeSingle();
+      if (proxyError) {
+        console.error("Falha ao carregar configuração de disputa:", proxyError);
+        setMyProxy(null);
+      } else {
+        setMyProxy(proxy ? {
+          lot_id: proxy.lot_id,
+          mode: proxy.bid_mode || "automatic",
+          max_bid: proxy.max_bid == null ? null : Number(proxy.max_bid),
+          increment: Number(proxy.increment)
+        } : null);
+      }
       if (!bidModeTouchedRef.current) setBidMode(proxy?.configured ? (proxy.mode || "automatic") : "automatic");
     } else {
       setMyProxy(null);
