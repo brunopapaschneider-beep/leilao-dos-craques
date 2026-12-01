@@ -418,16 +418,22 @@ begin
       and participant_id = v_buyer.id
       and roster_status = 'active'
       and position = v_roster.position;
-    v_required_position := case v_roster.position
-      when 'Goleiro' then 2
-      when 'Lateral-direito' then 2
-      when 'Zagueiro' then 4
-      when 'Lateral-esquerdo' then 2
-      when 'Volante' then 2
-      when 'Meio-campo' then 3
-      when 'Atacante' then 3
-      else 0
-    end;
+    v_required_position := 0;
+    if v_roster.position = 'Goleiro' then
+      v_required_position := 2;
+    elsif v_roster.position = 'Lateral-direito' then
+      v_required_position := 2;
+    elsif v_roster.position = 'Zagueiro' then
+      v_required_position := 4;
+    elsif v_roster.position = 'Lateral-esquerdo' then
+      v_required_position := 2;
+    elsif v_roster.position = 'Volante' then
+      v_required_position := 2;
+    elsif v_roster.position = 'Meio-campo' then
+      v_required_position := 3;
+    elsif v_roster.position = 'Atacante' then
+      v_required_position := 3;
+    end if;
     if v_legend_count >= v_required_position then
       raise exception 'A transferencia deve preencher primeiro uma vaga da composicao principal.';
     end if;
