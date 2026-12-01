@@ -898,6 +898,7 @@ declare
   v_room_id uuid;
   v_legend_count integer;
   v_roster_count integer;
+  v_required_position integer;
 begin
   if auth.uid() is null then raise exception 'Faca login para responder a proposta.'; end if;
 
