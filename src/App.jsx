@@ -327,7 +327,7 @@ export default function App() {
   }
 
   async function openLot() {
-    if (legendsComplete || bothLegendLimitsReached) return setMessage("As seis lendas já foram contratadas. A fase está concluída e aguarda a implantação dos elencos dos clubes.");
+    if (effectiveAuctionPhase === "legends_complete") return setMessage("As lendas foram concluídas, mas a sala ainda aguarda a liberação automática do catálogo de clubes. Atualize a sala ou contate o organizador.");
     if (!isMyDrawTurn) return setMessage(effectiveAuctionPhase === "legends" && forcedLegendDrawerId ? `Somente ${drawTurnName} pode sortear enquanto completa as três lendas.` : `A vez de sortear é de ${drawTurnName}.`);
     if (allBudgetsExhausted) return setMessage("Os saldos disponíveis estão abaixo de R$ 1,00. Use o preenchimento automático dos elencos.");
     await runRpc("open_random_auction_lot", {
