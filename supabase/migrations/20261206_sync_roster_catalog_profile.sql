@@ -34,22 +34,25 @@ set search_path=public
 as $$
 declare
   v_catalog public.player_catalog;
+  v_found boolean := false;
 begin
   if new.player_id is not null then
     select c.* into v_catalog
     from public.player_catalog c
     where c.id=new.player_id;
+    v_found := found;
   end if;
 
-  if not found and new.player_name is not null then
+  if not v_found and new.player_name is not null then
     select c.* into v_catalog
     from public.player_catalog c
     where lower(trim(c.player_name))=lower(trim(new.player_name))
     order by c.active desc
     limit 1;
+    v_found := found;
   end if;
 
-  if found then
+  if v_found then
     new.player_id := coalesce(new.player_id,v_catalog.id);
     new.player_name := coalesce(new.player_name,v_catalog.player_name);
     new.position := coalesce(new.position,v_catalog.position);
