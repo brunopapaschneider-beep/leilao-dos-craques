@@ -320,12 +320,12 @@ $$;
 
 grant execute on function public.open_random_auction_lot(uuid) to authenticated;
 
--- Libera tambem as salas de teste que ja completaram 3 lendas por participante.
--- Nao toca nas salas com fase incompleta nem altera qualquer contratacao.
+-- Libera somente a sala de teste 633607, que ja completou 3 lendas por participante.
+-- Preserva integralmente outras salas, inclusive as salas historicas de referencia.
 update public.rooms rm
 set auction_phase='players',legend_catalog_lock=false
-where rm.auction_phase='legends_complete'
-  and coalesce(rm.legend_catalog_lock,false)=true
+where rm.room_code='633607'
+  and rm.auction_phase='legends_complete'
   and (select count(*) from public.participants p where p.room_id=rm.id)=2
   and not exists(
     select 1 from public.participants p
