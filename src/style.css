@@ -130,3 +130,21 @@ button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:12
 }
 .player-profile-meta p { margin: 0; }
 .player-profile-meta b { color: #e2edf5; font-weight: 700; }
+
+
+/* Gestao de elenco e mercado */
+.market-panel { display:grid; gap:14px; }
+.market-section { display:grid; gap:9px; padding-top:13px; border-top:1px solid rgba(148,163,184,.18); }
+.market-section h4 { display:flex; align-items:center; gap:8px; margin:0; }
+.market-section p { margin:0; color:var(--muted,#94a3b8); font-size:.9rem; line-height:1.45; }
+.market-section select,.market-section input { width:100%; min-width:0; }
+.market-transactions,.market-release-list { display:grid; gap:7px; }
+.market-offer { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; border:1px solid rgba(148,163,184,.2); border-radius:12px; }
+.market-offer>div:first-child { display:grid; gap:4px; }
+.market-offer small { color:var(--muted,#94a3b8); }
+.market-offer .decision-actions { display:flex; flex-wrap:wrap; gap:7px; }
+.market-offer button,.market-release-list button { white-space:nowrap; }
+.market-release-list .bid-row { gap:12px; }
+.market-release-list .bid-row>span { display:grid; gap:3px; }
+.market-release-list small { color:var(--muted,#94a3b8); }
+@media(max-width:640px){.market-offer{align-items:stretch;flex-direction:column}.market-offer .decision-actions button{flex:1}}

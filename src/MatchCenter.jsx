@@ -24,12 +24,53 @@ const FORMATIONS=["4-4-2","4-3-3","3-5-2","4-2-3-1"];
 const avg=xs=>xs.length?xs.reduce((n,p)=>n+Number(p.rating||75),0)/xs.length:75;
 const teamName=t=>t?.participant?.display_name||"Equipe";
 
+// Composição principal obrigatória (18 jogadores).
+// Os cinco jogadores restantes completam o elenco até 23, sem quota posicional fixa.
+const STARTER_SQUAD_QUOTAS = {
+ Goleiro:2,
+ "Lateral-direito":2,
+ Zagueiro:4,
+ "Lateral-esquerdo":2,
+ Volante:2,
+ "Meio-campo":3,
+ Atacante:3
+};
+const STARTER_NEEDS = [
+ ["Goleiro",1],
+ ["Lateral-direito",1],
+ ["Zagueiro",2],
+ ["Lateral-esquerdo",1],
+ ["Volante",2],
+ ["Meio-campo",1],
+ ["Atacante",3]
+];
+
+function hasValidSquadComposition(teamRoster){
+ if(teamRoster.length!==23)return false;
+ const quotasMet=Object.entries(STARTER_SQUAD_QUOTAS).every(([position,total])=>
+  teamRoster.filter(p=>p.position===position).length>=total
+ );
+ // São necessários ao menos três goleiros: dois na composição principal e um para o banco.
+ const hasReserveGoalkeeper=teamRoster.filter(p=>p.position==="Goleiro").length>=3;
+ return quotasMet&&hasReserveGoalkeeper;
+}
+
 function makeLineup(teamRoster){
- const needs=[["Goleiro",1],["Lateral-direito",1],["Zagueiro",2],["Lateral-esquerdo",1],["Volante",1],["Meio-campo",3],["Atacante",2]];
  const used=new Set(),starters=[];
- needs.forEach(([position,count])=>teamRoster.filter(p=>p.position===position&&!used.has(p.id)).sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).slice(0,count).forEach(p=>{used.add(p.id);starters.push({...p,fatigue:0});}));
- if(starters.length<11)teamRoster.filter(p=>!used.has(p.id)).sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).slice(0,11-starters.length).forEach(p=>{used.add(p.id);starters.push({...p,fatigue:0});});
- return {starters,bench:teamRoster.filter(p=>!used.has(p.id)).map(p=>({...p,fatigue:0}))};
+ STARTER_NEEDS.forEach(([position,count])=>
+  teamRoster
+   .filter(p=>p.position===position&&!used.has(p.id))
+   .sort((a,b)=>Number(b.rating||75)-Number(a.rating||75))
+   .slice(0,count)
+   .forEach(p=>{used.add(p.id);starters.push({...p,fatigue:0});})
+ );
+ const remaining=teamRoster.filter(p=>!used.has(p.id));
+ // Os 23 atletas são distribuídos entre 11 titulares e 12 opções de banco.
+ // O elenco mantém 18 vagas posicionais obrigatórias + cinco vagas flexíveis.
+ const bench=remaining
+  .sort((a,b)=>Number(b.rating||75)-Number(a.rating||75))
+  .map(p=>({...p,fatigue:0}));
+ return {starters,bench};
 }
 function newTeam(participant,teamRoster){
  return {participant,...makeLineup(teamRoster),coach:COACHES[Math.floor(Math.random()*COACHES.length)],tactic:"equilibrado",formation:"4-4-2",substitutions:0,subWindows:0,lastSubMinute:null,subLog:[]};
@@ -41,7 +82,7 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
  const series=roomMatch.match_series||current?.series||null,seriesActive=!!series?.active;
  const myTeam=current?.teams?.[participant?.id],editableTeam=outgoing||myTeam;
  const readyMap=current?.ready||{},myReady=!!readyMap[participant?.id],otherReady=!!readyMap[participants.find(p=>p.id!==participant?.id)?.id];
- const ready=participants.length===2&&participants.every(p=>roster.filter(r=>r.participant_id===p.id).length===23);
+ const ready=participants.length===2&&participants.every(p=>hasValidSquadComposition(roster.filter(r=>r.participant_id===p.id)));
  const wins=useMemo(()=>Object.fromEntries(participants.map(p=>[p.id,history.filter(h=>h.winner_id===p.id).length])),[history,participants]);
  const canStartBest=participants.length===2&&participants.every(p=>(wins[p.id]||0)>0);
 
