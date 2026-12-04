@@ -56,8 +56,14 @@ begin
     new.player_id := coalesce(new.player_id,v_catalog.id);
     new.player_name := coalesce(new.player_name,v_catalog.player_name);
     new.position := coalesce(new.position,v_catalog.position);
-    new.is_legend := coalesce(new.is_legend,v_catalog.is_legend,false);
-    new.is_superstar := coalesce(new.is_superstar,v_catalog.is_superstar,false);
+    -- Em INSERT, false pode ser apenas o DEFAULT da coluna; o catalogo e a fonte canonica.
+    if tg_op='INSERT' then
+      new.is_legend := coalesce(v_catalog.is_legend,false);
+      new.is_superstar := coalesce(v_catalog.is_superstar,false);
+    else
+      new.is_legend := coalesce(new.is_legend,v_catalog.is_legend,false);
+      new.is_superstar := coalesce(new.is_superstar,v_catalog.is_superstar,false);
+    end if;
     new.rating := coalesce(new.rating,v_catalog.rating);
     new.nationality := coalesce(new.nationality,v_catalog.nationality);
     new.wiki_title := coalesce(new.wiki_title,v_catalog.wiki_title);
@@ -89,8 +95,8 @@ execute function public.sync_roster_catalog_profile();
 -- Completa os registros de elenco existentes sem sobrescrever dados preenchidos.
 update public.roster r
 set player_id=coalesce(r.player_id,c.id),
-    is_legend=coalesce(r.is_legend,c.is_legend,false),
-    is_superstar=coalesce(r.is_superstar,c.is_superstar,false),
+    is_legend=coalesce(c.is_legend,false),
+    is_superstar=coalesce(c.is_superstar,false),
     rating=coalesce(r.rating,c.rating),
     nationality=coalesce(r.nationality,c.nationality),
     wiki_title=coalesce(r.wiki_title,c.wiki_title),
