@@ -171,7 +171,40 @@ export default function App() {
       supabase.from("roster").select("id,player_name,position,winning_bid,original_cost,roster_status,released_at,participant_id,rating,is_legend,player_id").eq("room_id", roomId)
     ]);
     if (r.error) { setMessage("Sala não encontrada ou sessão expirada."); return; }
-    setRoom(r.data); setParticipants(ps.data || []); setLot(l.data || null); setRoster(rs.data || []);
+
+    // Enriquece o lote aberto com o cadastro mestre do atleta.
+    // Lotes antigos podem ter sido criados antes do preenchimento de fotos e perfil
+    // em player_catalog; a interface deve sempre refletir o cadastro atualizado.
+    let hydratedLot = l.data || null;
+    if (hydratedLot?.player_id) {
+      const { data: catalogPlayer, error: catalogError } = await supabase
+        .from("player_catalog")
+        .select("image_url,image_source_url,profile_source_url,last_club,last_club_country,last_club_season,peak_career,peak_season,peak_club,peak_club_country,peak_club_crest_url,last_club_crest_url,primary_position,secondary_positions")
+        .eq("id", hydratedLot.player_id)
+        .maybeSingle();
+
+      if (catalogError) {
+        console.error("Falha ao carregar perfil do catálogo:", catalogError);
+      } else if (catalogPlayer) {
+        const profileFields = [
+          "image_url", "image_source_url", "profile_source_url",
+          "last_club", "last_club_country", "last_club_season",
+          "peak_career", "peak_season", "peak_club", "peak_club_country",
+          "peak_club_crest_url", "last_club_crest_url",
+          "primary_position", "secondary_positions"
+        ];
+        hydratedLot = {
+          ...hydratedLot,
+          ...Object.fromEntries(
+            profileFields
+              .filter(field => catalogPlayer[field] != null && catalogPlayer[field] !== "")
+              .map(field => [field, catalogPlayer[field]])
+          )
+        };
+      }
+    }
+
+    setRoom(r.data); setParticipants(ps.data || []); setLot(hydratedLot); setRoster(rs.data || []);
     if (l.data) {
       const {data: bs} = await supabase.from("bids").select("id,lot_id,participant_id,amount,created_at").eq("lot_id", l.data.id).order("amount");
       setBids(bs || []);
