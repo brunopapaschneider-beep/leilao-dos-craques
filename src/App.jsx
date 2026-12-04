@@ -352,7 +352,8 @@ export default function App() {
   }
 
   async function pass() {
-    await runRpc("pass_auction_lot", {});
+    if (!participant?.id) return setMessage("Participante não identificado nesta sala.");
+    await runRpc("pass_auction_lot", {p_participant_id:participant.id});
   }
 
   async function respondOverbid(action) {
@@ -363,9 +364,11 @@ export default function App() {
       return setMessage(`Informe um novo máximo inteiro, acima de ${money(lot.current_bid)} e dentro do seu saldo.`);
     }
     setBusy(true); setMessage("");
+    if (!participant?.id) return setMessage("Participante não identificado nesta sala.");
     const {data,error} = await supabase.rpc("respond_to_overbid", {
       p_action: action,
-      p_new_max: action === "automatic" ? newMax : null
+      p_new_max: action === "automatic" ? newMax : null,
+      p_participant_id: participant.id
     });
     setBusy(false);
     if (error) return setMessage(errText(error));
