@@ -7,10 +7,11 @@ begin;
 
 update public.player_catalog
 set
-  peak_career = coalesce(
-    nullif(btrim(peak_career), ''),
-    'Consolidação no profissional do Athletico Paranaense. Em 2026, alcançou a marca de 100 jogos pelo clube e encerrou a temporada com 11 gols e 13 assistências em sua trajetória profissional pelo Furacão. Na temporada, somou 5 gols e 7 assistências em 41 partidas, destacando-se pela criação de jogadas.'
-  ),
+  peak_career = case
+    when peak_career is null or btrim(peak_career) = '' or lower(btrim(peak_career)) = 'cadastro em revisão'
+    then 'Consolidação no profissional do Athletico Paranaense. Em 2026, alcançou a marca de 100 jogos pelo clube e somou 11 gols e 13 assistências em sua trajetória profissional pelo Furacão. Na temporada, marcou 5 gols e deu 7 assistências em 41 partidas, destacando-se pela criação de jogadas.'
+    else peak_career
+  end,
   peak_season = coalesce(nullif(btrim(peak_season), ''), '2026'),
   peak_club = coalesce(nullif(btrim(peak_club), ''), 'Athletico Paranaense'),
   peak_club_country = coalesce(nullif(btrim(peak_club_country), ''), 'Brasil'),
@@ -30,14 +31,18 @@ where player_name = 'João Cruz'
   and nationality = 'Brasil'
   and last_club = 'Athletico Paranaense';
 
--- Atualiza o lote que está em disputa, sem alterar lance, vencedor,
--- status, participante aguardando resposta ou qualquer dado da negociação.
+-- Atualiza somente os dados biográficos do lote aberto.
+-- Lance, vencedor, status, participante e valores permanecem intocados.
 update public.auction_lots al
 set
   image_url = coalesce(nullif(btrim(al.image_url), ''), pc.image_url),
   image_source_url = coalesce(nullif(btrim(al.image_source_url), ''), pc.image_source_url),
   profile_source_url = coalesce(nullif(btrim(al.profile_source_url), ''), pc.profile_source_url),
-  peak_career = coalesce(nullif(btrim(al.peak_career), ''), pc.peak_career),
+  peak_career = case
+    when al.peak_career is null or btrim(al.peak_career) = '' or lower(btrim(al.peak_career)) = 'cadastro em revisão'
+    then pc.peak_career
+    else al.peak_career
+  end,
   peak_season = coalesce(nullif(btrim(al.peak_season), ''), pc.peak_season),
   peak_club = coalesce(nullif(btrim(al.peak_club), ''), pc.peak_club),
   peak_club_country = coalesce(nullif(btrim(al.peak_club_country), ''), pc.peak_club_country)
@@ -50,8 +55,7 @@ where al.player_name = 'João Cruz'
 
 commit;
 
--- Diagnóstico: deve retornar o cadastro do João Cruz e o lote aberto,
--- sem modificar os dados financeiros ou o estado da disputa.
+-- Diagnóstico do cadastro e da disputa atual.
 select
   pc.id as player_id,
   pc.player_name,
