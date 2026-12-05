@@ -263,7 +263,7 @@ export default function App() {
 
   function auctionErrorText(error, position = lot?.position) {
     const raw = errText(error);
-    const normalized = raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+    const normalized = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     if (!normalized.includes("este jogador nao preenche uma vaga disponivel")) return raw;
 
     const myPlayers = activeRoster.filter(r => r.participant_id === participant?.id);
