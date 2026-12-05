@@ -261,6 +261,34 @@ export default function App() {
     return () => { supabase.removeChannel(channel); };
   }, [lot?.id]);
 
+  function auctionErrorText(error, position = lot?.position) {
+    const raw = errText(error);
+    const normalized = raw.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+    if (!normalized.includes("este jogador nao preenche uma vaga disponivel")) return raw;
+
+    const myPlayers = activeRoster.filter(r => r.participant_id === participant?.id);
+    if (myPlayers.length >= 23) {
+      return "Seu elenco já possui 23 jogadores. Não há vagas disponíveis para novas contratações.";
+    }
+
+    const quotas = {
+      "Goleiro": 2,
+      "Lateral-direito": 2,
+      "Zagueiro": 4,
+      "Lateral-esquerdo": 2,
+      "Volante": 2,
+      "Meio-campo": 3,
+      "Atacante": 3
+    };
+    const quota = quotas[position];
+    const count = myPlayers.filter(r => r.position === position).length;
+    if (quota && count >= quota) {
+      return `Você já preencheu as vagas de ${position} da sua composição principal. Priorize as posições ainda pendentes antes de contratar reservas.`;
+    }
+
+    return "Este jogador não pode ser contratado porque não há uma vaga disponível na composição principal do seu elenco.";
+  }
+
   async function runRpc(fn, args, onDone) {
     setBusy(true); setMessage("");
     const {data, error} = await supabase.rpc(fn, args);
