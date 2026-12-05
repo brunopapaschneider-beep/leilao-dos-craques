@@ -159,7 +159,7 @@ export default function App() {
     setBusy(true); setMessage("");
     const {data, error} = await supabase.auth.signInAnonymously();
     setBusy(false);
-    if (error) setMessage(errText(error)); else setSession(data.session);
+    if (error) setMessage(auctionErrorText(error, lot?.position)); else setSession(data.session);
   }
 
   async function loadRoom(roomId, participantId) {
@@ -357,7 +357,7 @@ export default function App() {
       });
 
       if (error) {
-        setMessage(errText(error));
+        setMessage(auctionErrorText(error, lot?.position));
         return;
       }
 
@@ -432,7 +432,7 @@ export default function App() {
       p_participant_id: participant.id
     });
     setBusy(false);
-    if (error) return setMessage(errText(error));
+    if (error) return setMessage(auctionErrorText(error, lot?.position));
     if (action === "decline") setMessage("Você declinou da disputa. O jogador foi arrematado pelo maior lance atual.");
     else if (action === "manual") {
       setBidMode("manual");
