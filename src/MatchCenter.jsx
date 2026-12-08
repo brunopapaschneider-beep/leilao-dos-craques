@@ -23,6 +23,17 @@ const TACTICS = {
 const FORMATIONS=["4-4-2","4-3-3","3-5-2","4-2-3-1"];
 const avg=xs=>xs.length?xs.reduce((n,p)=>n+Number(p.rating||75),0)/xs.length:75;
 const teamName=t=>t?.participant?.display_name||"Equipe";
+function getSeriesSummary(series,participants){
+ if(!series)return null;
+ const left=participants?.[0],right=participants?.[1];
+ const wins=series.wins||{};
+ const leftWins=Number(wins[left?.id]||0),rightWins=Number(wins[right?.id]||0);
+ if(series.active)return `Melhor de três em andamento: ${left?.display_name||"Equipe 1"} ${leftWins} × ${rightWins} ${right?.display_name||"Equipe 2"}`;
+ if(leftWins===rightWins)return `Série encerrada empatada: ${leftWins} × ${rightWins}`;
+ const champion=leftWins>rightWins?left:right;
+ return `Campeão da série: ${champion?.display_name||"Equipe"} (${Math.max(leftWins,rightWins)} × ${Math.min(leftWins,rightWins)})`;
+}
+
 
 // Composição principal obrigatória (18 jogadores).
 // Os cinco jogadores restantes completam o elenco até 23, sem quota posicional fixa.
@@ -144,9 +155,9 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
   <p className="eyebrow">NOVA ETAPA • CAMPO</p><h3>Central de partidas</h3>
   <p>Partida de 90 minutos, avanço manual em blocos de 15 minutos, ajustes táticos nas pausas e resultado sincronizado.</p>
   {(!current||current.status==="finished")?<div className="match-launch">
-   {isHost?<button className="primary" disabled={busy} onClick={()=>startMatch(false)}><Play size={17}/>{history.length?"Iniciar revanche":"Sortear técnicos e iniciar"}</button>:<div className="draw-note"><Clock3 size={17}/>Aguardando o organizador iniciar o confronto.</div>}
+   {isHost&&!seriesActive?<button className="primary" disabled={busy} onClick={()=>startMatch(false)}><Play size={17}/>{history.length?"Iniciar revanche":"Sortear técnicos e iniciar"}</button>:!isHost?<div className="draw-note"><Clock3 size={17}/>{seriesActive?"Aguardando o organizador iniciar o próximo jogo da série.":"Aguardando o organizador iniciar o confronto."}</div>:null}
    {isHost&&<button className="secondary" disabled={busy} onClick={()=>startMatch(true)}><Trophy size={17}/>{seriesActive?"Próximo jogo da melhor de 3":"Iniciar melhor de 3"}</button>}
-   {current?.status==="finished"&&<div className="match-result"><p className="eyebrow">APITO FINAL</p><h2>{current.result?.home?.goals??0} × {current.result?.away?.goals??0}</h2><h3>{current.result?.winner==="Empate"?"Empate":current.result?.winner?"Vitória de "+current.result.winner:"Partida encerrada"}</h3>{Object.values(current.teams||{}).map(t=><p key={t.participant.id}>{teamName(t)} — Técnico: <b>{t.coach.name}</b></p>)}{series&&<p>Série: {participants.map(p=>p.display_name+" "+(series.wins?.[p.id]||0)).join(" × ")}</p>}</div>}
+   {current?.status==="finished"&&<div className="match-result"><p className="eyebrow">APITO FINAL</p><h2>{current.result?.home?.goals??0} × {current.result?.away?.goals??0}</h2><h3>{current.result?.winner==="Empate"?"Empate":current.result?.winner?"Vitória de "+current.result.winner:"Partida encerrada"}</h3>{Object.values(current.teams||{}).map(t=><p key={t.participant.id}>{teamName(t)} — Técnico: <b>{t.coach.name}</b></p>)}{series&&<p>{getSeriesSummary(series,participants)}</p>}</div>}
   </div>:<div className="match-live">
    <div className="match-scoreboard"><div><small>{teamName(current.teams[participants[0]?.id])}</small><strong>{score[participants[0]?.id]||0}</strong></div><div className="match-clock"><span>{current.minute}'</span><small>{current.minute===45?"INTERVALO":"PAUSA TÉCNICA"}</small></div><div><small>{teamName(current.teams[participants[1]?.id])}</small><strong>{score[participants[1]?.id]||0}</strong></div></div>
    <div className="coach-grid">{participants.map(p=>{const t=current.teams[p.id];return <div className="coach-card" key={p.id}><p className="eyebrow">{p.display_name}</p><b>{t?.coach?.name}</b><small>{t?.coach?.style}</small><small>Influência do técnico: até 15%</small></div>;})}</div>
