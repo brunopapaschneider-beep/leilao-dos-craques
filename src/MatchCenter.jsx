@@ -63,7 +63,7 @@ function hasValidSquadComposition(teamRoster){
  // obrigatórias. As cinco vagas restantes são flexíveis: não exigem goleiro
  // reserva adicional nem qualquer outra posição específica.
  const activePlayers=teamRoster.filter(p=>(p.roster_status||"active")==="active");
- if(activePlayers.length<23)return false;
+ if(activePlayers.length!==23)return false;
  return Object.entries(STARTER_SQUAD_QUOTAS).every(([position,total])=>
   activePlayers.filter(p=>p.position===position).length>=total
  );
@@ -77,15 +77,16 @@ function hasValidStartingXi(starters){
  );
 }
 function makeLineup(teamRoster){
+ const activeRoster=teamRoster.filter(p=>(p.roster_status||"active")==="active");
  const used=new Set(),starters=[];
  STARTER_NEEDS.forEach(([position,count])=>
-  teamRoster
+  activeRoster
    .filter(p=>p.position===position&&!used.has(p.id))
    .sort((a,b)=>Number(b.rating||75)-Number(a.rating||75))
    .slice(0,count)
    .forEach(p=>{used.add(p.id);starters.push({...p,fatigue:0});})
  );
- const remaining=teamRoster.filter(p=>!used.has(p.id));
+ const remaining=activeRoster.filter(p=>!used.has(p.id));
  // Os 23 atletas são distribuídos entre 11 titulares e 12 opções de banco.
  // O elenco mantém 18 vagas posicionais obrigatórias + cinco vagas flexíveis.
  const bench=remaining
