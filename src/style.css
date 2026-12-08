@@ -102,7 +102,7 @@ button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:12
 .roster-finance{grid-row:2}
 .roster-team>.pitch-panel{grid-column:1;grid-row:3/5;min-width:0}
 .roster-team>.legend-count{grid-column:2;grid-row:3;align-self:end;padding:0 14px}
-.roster-team>.roster-list{grid-column:2;grid-row:4;max-height:560px;min-height:0;border-top:1px solid #ffffff18}
+.roster-team>.roster-list{grid-column:2;grid-row:4;max-height:none;min-height:0;overflow:visible;border-top:1px solid #ffffff18}
 @media(max-width:1050px){.roster-team{grid-template-columns:1fr}.roster-team-head,.roster-finance,.roster-team>.pitch-panel,.roster-team>.legend-count,.roster-team>.roster-list{grid-column:1;grid-row:auto}.roster-team>.roster-list{max-height:420px}}
 .roster-team-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:18px;background:linear-gradient(110deg,color-mix(in srgb,var(--club-primary) 72%,#071827),color-mix(in srgb,var(--club-secondary) 30%,#10283d));border-bottom:3px solid var(--club-secondary)}
 .roster-team-identity{display:flex;align-items:center;gap:12px;min-width:0}
@@ -116,7 +116,7 @@ button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:12
 .roster-finance>div{padding:10px 12px;border:1px solid #ffffff24;border-radius:11px;background:#06152299}
 .roster-finance small{display:block;color:#c1d0dc;font-size:10px;margin-bottom:4px}
 .roster-finance b{font-size:16px;color:#fff}
-.roster-list{padding:0 14px 14px;max-height:440px;overflow:auto}
+.roster-list{padding:0 14px 14px;max-height:none;overflow:visible}
 .roster-player{display:grid;grid-template-columns:27px minmax(0,1fr) auto;gap:9px;align-items:center;padding:9px 2px;border-bottom:1px solid #ffffff18}
 .roster-number{font:700 12px 'Barlow Condensed',sans-serif;color:var(--club-secondary)}
 .roster-player-info{min-width:0}
@@ -124,7 +124,7 @@ button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:12
 .roster-player-info small{display:block;font-size:10px;color:#a9bdcd;margin-top:3px}
 .roster-player>strong{font-size:12px;color:#f0c66d;white-space:nowrap}
 .roster-empty{padding:22px 8px;color:#9fb2c2;text-align:center;font-size:12px}
-@media(max-width:760px){.roster-duel{grid-template-columns:1fr}.roster-list{max-height:340px}.roster-team-identity h2{font-size:23px}}
+@media(max-width:760px){.roster-duel{grid-template-columns:1fr}.roster-list{max-height:none;overflow:visible}.roster-team-identity h2{font-size:23px}}
 
 
 .player-profile-meta {
