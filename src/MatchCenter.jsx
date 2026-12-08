@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Trophy, Play, Clock3, ArrowLeftRight } from "lucide-react";
 
 const COACHES = [
@@ -84,8 +84,6 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
  const myTeam=current?.teams?.[participant?.id],editableTeam=outgoing||myTeam;
  const readyMap=current?.ready||{},myReady=!!readyMap[participant?.id],otherReady=!!readyMap[participants.find(p=>p.id!==participant?.id)?.id];
  const ready=participants.length===2&&participants.every(p=>hasValidSquadComposition(roster.filter(r=>r.participant_id===p.id)));
- const wins=useMemo(()=>Object.fromEntries(participants.map(p=>[p.id,history.filter(h=>h.winner_id===p.id).length])),[history,participants]);
- const canStartBest=participants.length===2&&participants.every(p=>(wins[p.id]||0)>0);
 
  async function load(){
   const {data,error}=await supabase.from("rooms").select("match_state,match_history,match_series,match_result").eq("id",roomId).single();
@@ -137,7 +135,7 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
   <p>Partida de 90 minutos, avanço manual em blocos de 15 minutos, ajustes táticos nas pausas e resultado sincronizado.</p>
   {(!current||current.status==="finished")?<div className="match-launch">
    {isHost?<button className="primary" disabled={busy} onClick={()=>startMatch(false)}><Play size={17}/>{history.length?"Iniciar revanche":"Sortear técnicos e iniciar"}</button>:<div className="draw-note"><Clock3 size={17}/>Aguardando o organizador iniciar o confronto.</div>}
-   {isHost&&canStartBest&&<button className="secondary" disabled={busy} onClick={()=>startMatch(true)}><Trophy size={17}/>{seriesActive?"Próximo jogo da melhor de 3":"Iniciar melhor de 3"}</button>}
+   {isHost&&<button className="secondary" disabled={busy} onClick={()=>startMatch(true)}><Trophy size={17}/>{seriesActive?"Próximo jogo da melhor de 3":"Iniciar melhor de 3"}</button>}
    {current?.status==="finished"&&<div className="match-result"><p className="eyebrow">APITO FINAL</p><h2>{current.result?.home?.goals??0} × {current.result?.away?.goals??0}</h2><h3>{current.result?.winner==="Empate"?"Empate":current.result?.winner?"Vitória de "+current.result.winner:"Partida encerrada"}</h3>{Object.values(current.teams||{}).map(t=><p key={t.participant.id}>{teamName(t)} — Técnico: <b>{t.coach.name}</b></p>)}{series&&<p>Série: {participants.map(p=>p.display_name+" "+(series.wins?.[p.id]||0)).join(" × ")}</p>}</div>}
   </div>:<div className="match-live">
    <div className="match-scoreboard"><div><small>{teamName(current.teams[participants[0]?.id])}</small><strong>{score[participants[0]?.id]||0}</strong></div><div className="match-clock"><span>{current.minute}'</span><small>{current.minute===45?"INTERVALO":"PAUSA TÉCNICA"}</small></div><div><small>{teamName(current.teams[participants[1]?.id])}</small><strong>{score[participants[1]?.id]||0}</strong></div></div>
