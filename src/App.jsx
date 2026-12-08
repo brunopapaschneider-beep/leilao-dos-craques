@@ -120,6 +120,14 @@ export default function App() {
   const forcedLegendDrawerId = legendsPhaseActive && otherPlayerWithLegendSlots.length === 1
     ? otherPlayerWithLegendSlots[0].id
     : null;
+  // Durante a conclusão das lendas, somente o participante com vaga pendente
+  // pode configurar e enviar lances no lote de lenda, independentemente de
+  // qualquer contagem de elenco temporariamente desatualizada no cliente.
+  const legendBidBlocked = !!lot?.is_legend && (
+    forcedLegendDrawerId
+      ? participant?.id !== forcedLegendDrawerId
+      : myLegendLimitReached
+  );
   const drawTurnParticipantId = forcedLegendDrawerId || normalDrawTurnParticipantId;
   const isMyDrawTurn = participant?.id === drawTurnParticipantId;
   const drawTurnName = participants.find(p => p.id === drawTurnParticipantId)?.display_name || "Jogador 1";
@@ -357,7 +365,7 @@ export default function App() {
 
   async function setMyLimit() {
     if (saveLimitInFlightRef.current) return;
-    if (lot?.is_legend && myLegendLimitReached) return setMessage("Você já contratou 3 lendas e não pode disputar outra.");
+    if (legendBidBlocked) return setMessage("Somente o participante que ainda precisa completar as lendas pode disputar este jogador.");
     if (myBalance <= 0) return setMessage("Seu saldo está zerado. Você não pode configurar lances.");
     if (!lot?.id) return setMessage("Não há jogador em disputa.");
 
@@ -437,7 +445,7 @@ export default function App() {
 
   async function respondOverbid(action) {
     if (!lot?.id) return;
-    if (action !== "decline" && lot.is_legend && myLegendLimitReached) return setMessage("Você já contratou 3 lendas. Só pode declinar deste lote.");
+    if (action !== "decline" && legendBidBlocked) return setMessage("Somente o participante que ainda precisa completar as lendas pode continuar nesta disputa.");
     const newMax = Number(limit);
     if (action === "automatic" && (!Number.isInteger(newMax) || newMax <= Number(lot.current_bid) || newMax > myBalance)) {
       return setMessage(`Informe um novo máximo inteiro, acima de ${money(lot.current_bid)} e dentro do seu saldo.`);
@@ -486,7 +494,7 @@ export default function App() {
           {lot ? <>
             <div className="price">{money(lot.current_bid || lot.starting_bid)}</div>
             <div className="muted">Maior lance público</div>
-            {myBalance > 0 ? (lot.is_legend && myLegendLimitReached ? <div className="notice small">Você já contratou 3 lendas. Não pode disputar outra lenda, mas pode continuar na fase seguinte.</div> : <>
+            {myBalance > 0 ? (legendBidBlocked ? <div className="notice small">Somente o participante que ainda precisa completar as lendas pode disputar este jogador.</div> : <>
               {!positionBlockedForMe && <><div className="bid-settings bid-settings-mode">
                 <div className="mode-picker"><label>Como deseja disputar este jogador?</label><select value={bidMode} onChange={e=>{setBidMode(e.target.value);setBidModeTouched(true);bidModeTouchedRef.current=true;}}><option value="automatic">Automático — o sistema oferece por mim</option><option value="manual">Manual — eu escolho cada lance</option></select></div>
                 {bidMode === "automatic" ? <>
@@ -501,11 +509,11 @@ export default function App() {
             {lot.awaiting_response_from === participant?.id ? <div className="panel overbid-decision">
               <p className="eyebrow">DECISÃO NECESSÁRIA</p>
               <h3>Seu limite automático foi superado!</h3>
-              <p>{lot.is_legend && myLegendLimitReached ? "Você já contratou 3 lendas e não pode cobrir este lance. Você pode apenas declinar." : "O adversário cobriu seu máximo. Você pode continuar aumentando seu limite, seguir manualmente ou declinar da disputa."}</p>
+              <p>{legendBidBlocked ? "Você não pode continuar nesta disputa de lenda. Você pode apenas declinar." : "O adversário cobriu seu máximo. Você pode continuar aumentando seu limite, seguir manualmente ou declinar da disputa."}</p>
               <label>Novo máximo automático (R$)</label>
               <input type="number" min={Number(lot.current_bid)+1} step="1" value={limit} onChange={e=>setLimit(e.target.value)}/>
               <div className="decision-actions">
-                {!positionBlockedForMe && <><button className="primary" disabled={busy || (lot.is_legend && myLegendLimitReached) || !Number.isInteger(Number(limit)) || Number(limit)<=Number(lot.current_bid) || Number(limit)>myBalance} onClick={()=>respondOverbid("automatic")}>Aumentar máximo e continuar</button>
+                {!positionBlockedForMe && <><button className="primary" disabled={busy || legendBidBlocked || !Number.isInteger(Number(limit)) || Number(limit)<=Number(lot.current_bid) || Number(limit)>myBalance} onClick={()=>respondOverbid("automatic")}>Aumentar máximo e continuar</button>
                 <button className="secondary" disabled={busy || (lot.is_legend && myLegendLimitReached)} onClick={()=>respondOverbid("manual")}>Continuar manualmente</button></>}
                 <button className="danger" disabled={busy} onClick={()=>respondOverbid("decline")}>Declinar da disputa</button>
               </div>
