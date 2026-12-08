@@ -25,9 +25,11 @@ const avg=xs=>xs.length?xs.reduce((n,p)=>n+Number(p.rating||75),0)/xs.length:75;
 const teamName=t=>t?.participant?.display_name||"Equipe";
 function getSeriesSummary(series,participants){
  if(!series)return null;
- const left=participants?.[0],right=participants?.[1];
+ const ids=Array.isArray(series.participants)?series.participants:[];
+ const left=participants?.find(p=>p.id===ids[0])||participants?.[0];
+ const right=participants?.find(p=>p.id===ids[1])||participants?.[1];
  const wins=series.wins||{};
- const leftWins=Number(wins[left?.id]||0),rightWins=Number(wins[right?.id]||0);
+ const leftWins=Number(wins[ids[0]||left?.id]||0),rightWins=Number(wins[ids[1]||right?.id]||0);
  if(series.active)return `Melhor de três em andamento: ${left?.display_name||"Equipe 1"} ${leftWins} × ${rightWins} ${right?.display_name||"Equipe 2"}`;
  if(leftWins===rightWins)return `Série encerrada empatada: ${leftWins} × ${rightWins}`;
  const champion=leftWins>rightWins?left:right;
