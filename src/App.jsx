@@ -502,8 +502,8 @@ export default function App() {
               <label>Novo máximo automático (R$)</label>
               <input type="number" min={Number(lot.current_bid)+1} step="1" value={limit} onChange={e=>setLimit(e.target.value)}/>
               <div className="decision-actions">
-                <button className="primary" disabled={busy || (lot.is_legend && myLegendLimitReached) || !Number.isInteger(Number(limit)) || Number(limit)<=Number(lot.current_bid) || Number(limit)>myBalance} onClick={()=>respondOverbid("automatic")}>Aumentar máximo e continuar</button>
-                <button className="secondary" disabled={busy || (lot.is_legend && myLegendLimitReached)} onClick={()=>respondOverbid("manual")}>Continuar manualmente</button>
+                {!positionBlockedForMe && <><button className="primary" disabled={busy || (lot.is_legend && myLegendLimitReached) || !Number.isInteger(Number(limit)) || Number(limit)<=Number(lot.current_bid) || Number(limit)>myBalance} onClick={()=>respondOverbid("automatic")}>Aumentar máximo e continuar</button>
+                <button className="secondary" disabled={busy || (lot.is_legend && myLegendLimitReached)} onClick={()=>respondOverbid("manual")}>Continuar manualmente</button></>}
                 <button className="danger" disabled={busy} onClick={()=>respondOverbid("decline")}>Declinar da disputa</button>
               </div>
             </div> : lot.awaiting_response_from ? <div className="draw-note"><Gavel size={18}/><span>Aguardando o adversário decidir se continuará na disputa.</span></div> : null}
