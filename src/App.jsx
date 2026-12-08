@@ -104,7 +104,7 @@ export default function App() {
   const myActiveRoster = useMemo(() => activeRoster.filter(r => r.participant_id === participant?.id), [activeRoster, participant?.id]);
   const myPositionCount = lot?.position ? myActiveRoster.filter(r => r.position === lot.position).length : 0;
   const myPositionQuota = lot?.position ? POSITION_QUOTAS[lot.position] : null;
-  const positionBlockedForMe = !!lot && (lot.is_legend ? myActiveRoster.filter(r => r.is_legend).length >= 3 || myActiveRoster.length >= 23 : myActiveRoster.length >= STARTER_SQUAD_SIZE || myPositionQuota == null || myPositionCount >= myPositionQuota);
+  const positionBlockedForMe = !!lot && (lot.is_legend ? (myActiveRoster.length >= 23) : myActiveRoster.length >= STARTER_SQUAD_SIZE || myPositionQuota == null || myPositionCount >= myPositionQuota);
 
   const legendCounts = participants.map(p => ({
     id: p.id,
@@ -430,7 +430,7 @@ export default function App() {
   }
 
   async function bid() {
-    if (lot?.is_legend && myLegendLimitReached) return setMessage("Você já contratou 3 lendas e não pode disputar outra.");
+    if (legendBidBlocked) return setMessage("Somente o participante que ainda precisa completar as lendas pode disputar este jogador.");
     if (myBalance < 1) return setMessage("Seu saldo é inferior a R$ 1,00. Você não pode ofertar.");
     if (myProxy?.mode !== "manual" || myProxy?.lot_id !== lot?.id) return setMessage("Ative o modo manual neste jogador antes de ofertar.");
     if (!Number.isInteger(chosenBid) || chosenBid < nextBid) return setMessage(`Informe um lance inteiro a partir de ${money(nextBid)}.`);
@@ -514,7 +514,7 @@ export default function App() {
               <input type="number" min={Number(lot.current_bid)+1} step="1" value={limit} onChange={e=>setLimit(e.target.value)}/>
               <div className="decision-actions">
                 {!positionBlockedForMe && <><button className="primary" disabled={busy || legendBidBlocked || !Number.isInteger(Number(limit)) || Number(limit)<=Number(lot.current_bid) || Number(limit)>myBalance} onClick={()=>respondOverbid("automatic")}>Aumentar máximo e continuar</button>
-                <button className="secondary" disabled={busy || (lot.is_legend && myLegendLimitReached)} onClick={()=>respondOverbid("manual")}>Continuar manualmente</button></>}
+                <button className="secondary" disabled={busy || legendBidBlocked} onClick={()=>respondOverbid("manual")}>Continuar manualmente</button></>}
                 <button className="danger" disabled={busy} onClick={()=>respondOverbid("decline")}>Declinar da disputa</button>
               </div>
             </div> : lot.awaiting_response_from ? <div className="draw-note"><Gavel size={18}/><span>Aguardando o adversário decidir se continuará na disputa.</span></div> : null}
