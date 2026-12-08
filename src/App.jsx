@@ -484,7 +484,7 @@ export default function App() {
             <div className="price">{money(lot.current_bid || lot.starting_bid)}</div>
             <div className="muted">Maior lance público</div>
             {myBalance > 0 ? (lot.is_legend && myLegendLimitReached ? <div className="notice small">Você já contratou 3 lendas. Não pode disputar outra lenda, mas pode continuar na fase seguinte.</div> : <>
-              {!positionBlockedForMe && <div className="bid-settings bid-settings-mode">
+              {!positionBlockedForMe && <><div className="bid-settings bid-settings-mode">
                 <div className="mode-picker"><label>Como deseja disputar este jogador?</label><select value={bidMode} onChange={e=>{setBidMode(e.target.value);setBidModeTouched(true);bidModeTouchedRef.current=true;}}><option value="automatic">Automático — o sistema oferece por mim</option><option value="manual">Manual — eu escolho cada lance</option></select></div>
                 {bidMode === "automatic" ? <>
                   <div><label>Meu valor máximo (R$)</label><input type="number" min="1" max={myBalance} step="1" value={limit} onChange={e=>setLimit(e.target.value)}/></div>
@@ -492,8 +492,8 @@ export default function App() {
                 </> : <div className="manual-mode-hint">Você enviará cada oferta manualmente. Se o adversário estiver no automático, o sistema poderá responder dentro do limite privado dele.</div>}
                 <button className="secondary" disabled={busy || (bidMode === "automatic" && (!limit || Number(limit) < Number(lot.starting_bid) || !Number.isInteger(Number(limit)) || Number(limit) > myBalance)) || Number(increment) < 1 || !Number.isInteger(Number(increment))} onClick={setMyLimit}>{bidMode === "automatic" ? "Salvar automático" : "Ativar modo manual"}</button>
               </div>
-              <div className="notice small"><ShieldCheck size={16}/> Cada participante escolhe seu modo. Automático responde dentro do teto privado; manual permite escolher cada oferta. Os limites automáticos não são revelados ao adversário.</div>
-              }{positionBlockedForMe && <div className="notice small"><ShieldCheck size={16}/> Você já completou as vagas necessárias para {lot.position}. Este jogador ficará disponível somente para o participante que ainda precisa dessa posição.</div>}
+              <div className="notice small"><ShieldCheck size={16}/> Cada participante escolhe seu modo. Automático responde dentro do teto privado; manual permite escolher cada oferta. Os limites automáticos não são revelados ao adversário.</div></>}
+              {positionBlockedForMe && <div className="notice small"><ShieldCheck size={16}/> Você já completou as vagas necessárias para {lot.position}. Este jogador ficará disponível somente para o participante que ainda precisa dessa posição.</div>}
             </>) : <div className="notice small"><ShieldCheck size={16}/> Seu saldo acabou. Você não pode mais ofertar; pode desistir deste jogador para que o adversário conclua o arremate.</div>}
             {lot.awaiting_response_from === participant?.id ? <div className="panel overbid-decision">
               <p className="eyebrow">DECISÃO NECESSÁRIA</p>
