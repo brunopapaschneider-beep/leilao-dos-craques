@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { Gavel, Users, Wallet, ShieldCheck, Plus, Minus, Radio, Trophy, LogOut } from "lucide-react";
+import { Gavel, Users, Wallet, ShieldCheck, Plus, Minus, Radio, Trophy, LogOut, Activity, Clock3, TrendingUp } from "lucide-react";
 import MatchCenter from "./MatchCenter.jsx";
 import RosterMarket from "./RosterMarket.jsx";
 
@@ -194,7 +194,7 @@ export default function App() {
       supabase.from("rooms").select("*").eq("id", roomId).single(),
       supabase.from("participants").select("id,display_name,is_host,budget,spent,market_credit,connected,created_at,club_name,club_wiki_title,passed_lot_id").eq("room_id", roomId).order("created_at"),
       supabase.from("auction_lots").select("*").eq("room_id", roomId).eq("status","open").maybeSingle(),
-      supabase.from("roster").select("id,player_name,position,winning_bid,original_cost,roster_status,released_at,participant_id,rating,is_legend,player_id,image_url").eq("room_id", roomId)
+      supabase.from("roster").select("id,player_name,position,winning_bid,original_cost,roster_status,released_at,participant_id,rating,is_legend,player_id,image_url,created_at").eq("room_id", roomId).order("created_at", {ascending:false})
     ]);
     if (r.error) { setMessage("Sala não encontrada ou sessão expirada."); return; }
 
@@ -530,6 +530,7 @@ export default function App() {
       <aside className="side-col">
         <article className="panel"><p className="eyebrow">PARTICIPANTES</p>{participants.map(p=><div className="person" key={p.id}><ClubBadge wiki={p.club_wiki_title} name={p.club_name}/><div className="avatar">{p.display_name.slice(0,1).toUpperCase()}</div><div className="person-info"><b>{p.display_name}</b><small>{p.club_name||"Clube não selecionado"}</small><small>{p.is_host?"Organizador":"Participante"}</small><small>Saldo: {money(Math.max(0,Number(p.budget)-Number(p.spent)+Number(p.market_credit||0)))}</small><small>Elenco: {rosterCounts.find(x=>x.id===p.id)?.rosterCount || 0}/23</small>{p.id===participant?.id && <div className="my-club-fixed"><ClubBadge wiki={p.club_wiki_title} name={p.club_name} large/><span><small>Clube definido no início da sala</small><b>{p.club_name || "Clube não selecionado"}</b></span></div>}</div><span className={`dot ${p.connected?"on":""}`}/></div>)}</article>
         <article className="panel"><p className="eyebrow">SEU CAIXA</p><div className="cash"><Wallet/><div><small>Orçamento base</small><b>{money(participant?.budget)}</b></div></div><div className="finance-grid"><div><small>Total investido</small><b>{money(mySpent)}</b></div><div><small>Saldo disponível</small><b className="balance">{money(myBalance)}</b></div><div><small>Crédito de mercado</small><b>{money(participant?.market_credit)}</b></div></div><small>Máximo privado atual: {money(myPrivate?.max_bid)}. Defina um valor diferente para cada jogador em disputa.</small></article>
+        <article className="panel room-mural"><div className="mural-heading"><div><p className="eyebrow">ACOMPANHAMENTO DA SALA</p><h3><Activity size={18}/> Mural da Sala</h3></div><span className="pill"><Radio size={13}/> Ao vivo</span></div><div className="mural-status"><div><small>Etapa atual</small><b>{auctionPhaseLabel}</b></div><div><small>Participantes</small><b>{participants.length}/2</b></div></div>{lot ? <div className="mural-current"><span className="mural-icon"><Gavel size={16}/></span><div><small>Em disputa agora</small><b>{lot.player_name}</b><span>{lot.position} • maior lance {money(lot.current_bid || lot.starting_bid)}</span></div></div> : <div className="mural-current"><span className="mural-icon"><Clock3 size={16}/></span><div><small>Leilão</small><b>Aguardando o próximo jogador</b><span>{isMyDrawTurn ? "É sua vez de sortear." : `Aguardando ${drawTurnName} sortear.`}</span></div></div>}<div className="mural-section-title"><TrendingUp size={15}/> Contratações recentes</div><div className="mural-feed">{activeRoster.slice(0,6).map((r,i)=>{const owner=participants.find(p=>p.id===r.participant_id);return <div className="mural-item" key={r.id||`${r.participant_id}-${r.player_name}-${i}`}><span className="mural-rank">{String(i+1).padStart(2,"0")}</span><div><b>{r.player_name}</b><small>{owner?.display_name || "Participante"} • {owner?.club_name || "Clube"}{r.is_legend ? " • Lenda" : ""}</small></div><strong>{money(r.winning_bid)}</strong></div>;})}{!activeRoster.length && <p className="mural-empty">As contratações aparecerão aqui conforme os jogadores forem adquiridos.</p>}</div><div className="mural-footer"><Users size={14}/><span>{rosterCounts.map(p=>`${p.display_name}: ${p.rosterCount}/23`).join(" • ")}</span></div></article>
         
       </aside>
     </section>
