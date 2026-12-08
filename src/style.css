@@ -212,3 +212,30 @@ button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:12
  .match-live>.team-control,.match-live>.match-events{grid-column:1;grid-row:auto}
  .match-live>.match-events:first-of-type,.match-live>.match-events:nth-of-type(2){grid-row:auto}
 }
+
+
+/* Mural da sala: painel informativo vivo na coluna lateral */
+.room-mural{display:grid;gap:14px}
+.mural-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mural-heading h3{display:flex;align-items:center;gap:8px;margin:0;font:700 25px 'Barlow Condensed',sans-serif}
+.mural-heading h3 svg,.mural-section-title svg{color:#e1b85f}
+.mural-status{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.mural-status>div{display:grid;gap:5px;padding:11px;border:1px solid #294861;border-radius:11px;background:#0a1c2c;min-width:0}
+.mural-status small,.mural-current small{font-size:10px;color:#91a8bb;text-transform:uppercase;letter-spacing:.8px}
+.mural-status b{font-size:12px;color:#e8c477;line-height:1.35}
+.mural-current{display:flex;align-items:center;gap:11px;padding:13px;border:1px solid #38516a;border-radius:12px;background:linear-gradient(110deg,#173b55,#10263a)}
+.mural-icon{width:34px;height:34px;display:grid;place-items:center;flex:0 0 34px;border-radius:10px;background:#dcb35e;color:#0b1c2d}
+.mural-current>div{display:grid;gap:3px;min-width:0}
+.mural-current b{font-size:14px;color:#f2f6f9}
+.mural-current span:last-child{font-size:11px;color:#aebfce}
+.mural-section-title{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:#dce7ef;padding-top:3px}
+.mural-feed{display:grid;max-height:310px;overflow-y:auto;overscroll-behavior:contain;padding-right:5px;scrollbar-width:thin;scrollbar-color:#49677f #0a1c2c}
+.mural-item{display:grid;grid-template-columns:25px minmax(0,1fr) auto;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #20394e}
+.mural-rank{font-size:10px;color:#d8ae59;font-weight:800}
+.mural-item>div{display:grid;gap:3px;min-width:0}
+.mural-item b{font-size:12px;color:#edf3f7;overflow-wrap:anywhere}
+.mural-item small{font-size:10px;color:#91a8bb;line-height:1.35}
+.mural-item strong{font-size:11px;color:#e9bf68;white-space:nowrap}
+.mural-empty{font-size:12px;color:#91a8bb;margin:0;padding:12px 0}
+.mural-footer{display:flex;align-items:flex-start;gap:7px;padding-top:9px;border-top:1px solid #294861;color:#91a8bb;font-size:10px;line-height:1.5}
+.mural-footer svg{flex:0 0 auto;color:#d8ae59}
