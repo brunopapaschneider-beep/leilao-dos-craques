@@ -56,6 +56,13 @@ function hasValidSquadComposition(teamRoster){
  );
 }
 
+function hasValidStartingXi(starters){
+ if(!Array.isArray(starters)||starters.length!==11)return false;
+ const required={"Goleiro":1,"Lateral-direito":1,"Zagueiro":2,"Lateral-esquerdo":1,"Volante":2,"Meio-campo":1,"Atacante":3};
+ return Object.entries(required).every(([position,count])=>
+  starters.filter(p=>p.position===position).length>=count
+ );
+}
 function makeLineup(teamRoster){
  const used=new Set(),starters=[];
  STARTER_NEEDS.forEach(([position,count])=>
@@ -118,6 +125,9 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
   if(editableTeam.substitutions>=5)return setMessage("Limite de cinco substituições atingido.");
   if(current.minute!==45&&newWindows>3)return setMessage("Você já utilizou as três oportunidades de substituição.");
   const starters=editableTeam.starters.map(p=>p.id===out.id?{...incoming,fatigue:0}:p);
+  if(!hasValidStartingXi(starters)){
+   return setMessage("Essa substituição deixaria a escalação fora dos requisitos posicionais obrigatórios.");
+  }
   const bench=editableTeam.bench.map(p=>p.id===incoming.id?{...out}:p);
   const subLog=[...(editableTeam.subLog||[]),{minute:current.minute,out:out.player_name,in:incoming.player_name,out_id:out.id,in_id:incoming.id}];
   changeMyTeam({...editableTeam,starters,bench,substitutions:editableTeam.substitutions+1,subWindows:newWindows,lastSubMinute:current.minute,subLog});
