@@ -126,7 +126,7 @@ export default function App() {
   const legendBidBlocked = !!lot?.is_legend && (
     forcedLegendDrawerId
       ? participant?.id !== forcedLegendDrawerId
-      : myLegendLimitReached
+      : activeRoster.filter(r => r.participant_id === participant?.id && r.is_legend).length >= 3
   );
   const drawTurnParticipantId = forcedLegendDrawerId || normalDrawTurnParticipantId;
   const isMyDrawTurn = participant?.id === drawTurnParticipantId;
