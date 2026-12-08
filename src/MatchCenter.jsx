@@ -124,7 +124,7 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
   if(current&&current.status!=="finished")return setMessage("Já existe uma partida em andamento.");
   const teams={};participants.forEach(p=>{teams[p.id]=newTeam(p,roster.filter(r=>r.participant_id===p.id));});
   const initial={match_id:crypto.randomUUID(),status:"live",minute:0,paused:true,teams,score:Object.fromEntries(participants.map(p=>[p.id,0])),events:[],result:null};
-  await callRpc("start_room_match",{p_state:initial,p_best_of_three:bestOfThree},()=>setOutgoing(null));
+  await callRpc("start_room_match",{p_room_id:roomId,p_state:initial,p_best_of_three:bestOfThree},()=>setOutgoing(null));
  }
  function changeMyTeam(patch){if(myTeam)setOutgoing({...editableTeam,...patch});}
  async function saveTeam(){
@@ -147,10 +147,10 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
   changeMyTeam({...editableTeam,starters,bench,substitutions:editableTeam.substitutions+1,subWindows:newWindows,lastSubMinute:current.minute,subLog});
   setSubOut("");setSubIn("");
  }
- async function toggleReady(){await callRpc('set_room_match_ready',{p_ready:!myReady});}
+ async function toggleReady(){await callRpc('set_room_match_ready',{p_room_id:roomId,p_ready:!myReady});}
  async function advance(){
   if(!isHost||!current?.paused||current.status!=="live")return;
-  await callRpc("advance_room_match",{p_state:{minute:current.minute+15}});
+  await callRpc("advance_room_match",{p_room_id:roomId,p_state:{minute:current.minute+15}});
  }
 
  if(!ready)return <article className="panel draw-panel"><p className="eyebrow">NOVA ETAPA • CAMPO</p><h3>Central de partidas</h3><p>Complete os dois elencos com 23 jogadores para liberar o campo.</p></article>;
