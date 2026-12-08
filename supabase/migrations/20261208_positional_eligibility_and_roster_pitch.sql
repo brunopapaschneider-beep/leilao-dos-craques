@@ -24,5 +24,27 @@ begin
 end;
 $migration$;
 grant execute on function public.can_add_roster_position(uuid,uuid,text) to authenticated;
+
+-- Não permite que uma decisão pendente reative lance manual/automático
+-- para participante que já não possui vaga posicional elegível. Declinar segue permitido.
+do $migration$
+declare
+  v_definition text;
+  v_updated text;
+  v_needle text := 'if p_action=''decline'' then';
+  v_replacement text := 'if p_action<>''decline'' and not public.can_add_roster_position(v_part.room_id,v_part.id,v_lot.position) then' || chr(10) ||
+    '    raise exception ''Você já completou as vagas posicionais necessárias e não pode continuar nesta disputa.'';' || chr(10) ||
+    '  end if;' || chr(10) ||
+    '  if p_action=''decline'' then';
+begin
+  v_definition:=pg_get_functiondef('public.respond_to_overbid(text,numeric,uuid)'::regprocedure);
+  if position(v_needle in v_definition)=0 then
+    raise exception 'Não foi possível localizar a validação de decisão de lance. Migração cancelada.';
+  end if;
+  v_updated:=replace(v_definition,v_needle,v_replacement);
+  execute v_updated;
+end;
+$migration$;
+
 notify pgrst,'reload schema';
 commit;
