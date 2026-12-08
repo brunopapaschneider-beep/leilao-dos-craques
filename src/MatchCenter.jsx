@@ -135,6 +135,8 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
   if(!editableTeam)return;
   const out=editableTeam.starters.find(p=>p.id===subOut),incoming=editableTeam.bench.find(p=>p.id===subIn);
   if(!out||!incoming)return setMessage("Selecione quem sai e quem entra.");
+  const substitutionLog=editableTeam.subLog||[];
+  if(substitutionLog.some(s=>s.out_id===incoming.id||s.in_id===incoming.id))return setMessage("Este jogador já participou de uma substituição e não pode voltar à partida.");
   const newWindows=editableTeam.lastSubMinute===current.minute||current.minute===45?editableTeam.subWindows:editableTeam.subWindows+1;
   if(editableTeam.substitutions>=5)return setMessage("Limite de cinco substituições atingido.");
   if(current.minute!==45&&newWindows>3)return setMessage("Você já utilizou as três oportunidades de substituição.");
