@@ -148,3 +148,26 @@ button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:12
 .market-release-list .bid-row>span { display:grid; gap:3px; }
 .market-release-list small { color:var(--muted,#94a3b8); }
 @media(max-width:640px){.market-offer{align-items:stretch;flex-direction:column}.market-offer .decision-actions button{flex:1}}
+
+
+.pitch-panel{margin:10px 14px 14px;padding:13px;border:1px solid #ffffff20;border-radius:13px;background:#061827aa}
+.pitch-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.pitch-heading h3{font:700 20px 'Barlow Condensed',sans-serif;margin:0;color:#f0c66d}
+.pitch-heading .eyebrow{margin:0 0 3px}
+.pitch-heading>b{font:800 22px 'Barlow Condensed',sans-serif;color:#fff}
+.football-pitch{position:relative;display:flex;flex-direction:column;justify-content:space-around;gap:10px;min-height:320px;padding:14px 8px;border:2px solid #80c49b;border-radius:10px;overflow:hidden;background:repeating-linear-gradient(0deg,#176344 0,#176344 48px,#1a6b49 48px,#1a6b49 96px)}
+.pitch-line{position:absolute;left:0;right:0;top:50%;border-top:1px solid #ffffff66}
+.pitch-circle{position:absolute;width:76px;height:76px;border:1px solid #ffffff66;border-radius:50%;left:50%;top:50%;transform:translate(-50%,-50%)}
+.pitch-row{position:relative;z-index:1;display:flex;justify-content:space-evenly;align-items:center;gap:6px;flex-wrap:wrap}
+.pitch-player{width:68px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;color:#fff;text-shadow:0 1px 2px #000}
+.pitch-player img,.pitch-initial{width:38px;height:38px;border:2px solid #f4d27c;border-radius:50%;object-fit:cover;background:#153e35;display:grid;place-items:center;font-weight:800;color:#fff}
+.pitch-player small{width:100%;font-size:9px;line-height:1.15;overflow-wrap:anywhere}
+.pitch-player em{font-style:normal;font-size:8px;font-weight:800;background:#f4d27c;color:#153326;padding:2px 5px;border-radius:5px}
+.position-progress{display:grid;gap:7px;margin-top:12px}
+.position-progress-row{display:grid;grid-template-columns:118px minmax(40px,1fr) 34px;gap:8px;align-items:center;font-size:10px;color:#c6d5df}
+.position-progress-row>b{text-align:right;color:#e7bd66}
+.position-progress-row>b.complete{color:#70d3a0}
+.position-progress-track{height:7px;border-radius:8px;background:#294052;overflow:hidden}
+.position-progress-track i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#d9a94b,#70d3a0)}
+.pitch-footnote{font-size:10px!important;margin:9px 0 0;color:#8fa6b9!important}
+@media(max-width:560px){.pitch-panel{margin:10px;padding:10px}.football-pitch{min-height:280px}.pitch-player{width:58px}.pitch-player img,.pitch-initial{width:32px;height:32px}.position-progress-row{grid-template-columns:105px minmax(30px,1fr) 30px}}
