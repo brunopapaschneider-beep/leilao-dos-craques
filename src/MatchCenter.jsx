@@ -119,7 +119,7 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
   if(current.minute!==45&&newWindows>3)return setMessage("Você já utilizou as três oportunidades de substituição.");
   const starters=editableTeam.starters.map(p=>p.id===out.id?{...incoming,fatigue:0}:p);
   const bench=editableTeam.bench.map(p=>p.id===incoming.id?{...out}:p);
-  const subLog=[...(editableTeam.subLog||[]),{minute:current.minute,out:out.player_name,in:incoming.player_name}];
+  const subLog=[...(editableTeam.subLog||[]),{minute:current.minute,out:out.player_name,in:incoming.player_name,out_id:out.id,in_id:incoming.id}];
   changeMyTeam({...editableTeam,starters,bench,substitutions:editableTeam.substitutions+1,subWindows:newWindows,lastSubMinute:current.minute,subLog});
   setSubOut("");setSubIn("");
  }
