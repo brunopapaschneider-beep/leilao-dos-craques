@@ -151,7 +151,7 @@ export default function App() {
   const allBudgetsExhausted = participants.length === 2 && rosterCounts.every(p => p.balance < 1);
   const oneRosterComplete = rosterCounts.some(p => p.rosterCount >= 23);
   const completionReady = !lot && bothLegendLimitsReached && rosterCounts.some(p => p.rosterCount < 23) && (allBudgetsExhausted || oneRosterComplete);
-  const randomModeReady = !lot && participants.length === 2 && rosterCounts.every(p => p.legendCount === 3 && p.rosterCount === 3);
+  const randomModeReady = !lot && participants.length === 2 && rosterCounts.every(p => p.rosterCount === 0);
 
   useEffect(() => { if (participant?.club_name) setClubDraft(participant.club_name); }, [participant?.club_name]);
 
