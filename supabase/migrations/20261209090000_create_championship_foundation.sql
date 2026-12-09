@@ -122,7 +122,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public
-as $
+as $fn$
 begin
   -- Serialize fixture writes per round so concurrent requests cannot schedule
   -- the same team twice in that round.
