@@ -71,7 +71,7 @@ function hasValidSquadComposition(teamRoster){
 
 function hasValidStartingXi(starters){
  if(!Array.isArray(starters)||starters.length!==11)return false;
- const required={"Goleiro":1,"Lateral-direito":1,"Zagueiro":2,"Lateral-esquerdo":1,"Volante":2,"Meio-campo":1,"Atacante":3};
+ const required={"Goleiro":1,"Lateral-direito":1,"Zagueiro":2,"Lateral-esquerdo":1,"Volante":2,"Meio-campo":2,"Atacante":2};
  return Object.entries(required).every(([position,count])=>
   starters.filter(p=>p.position===position).length>=count
  );
