@@ -151,7 +151,7 @@ begin
 
   return new;
 end;
-$$;
+$fn$;
 
 drop trigger if exists trg_guard_championship_round_participation on public.championship_fixtures;
 create trigger trg_guard_championship_round_participation
