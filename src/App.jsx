@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { Gavel, Users, Wallet, ShieldCheck, Plus, Minus, Radio, Trophy, LogOut, Activity, Clock3, TrendingUp } from "lucide-react";
+import { Gavel, Users, Wallet, ShieldCheck, Plus, Minus, Radio, Trophy, LogOut, Activity, Clock3, TrendingUp, Shuffle } from "lucide-react";
 import MatchCenter from "./MatchCenter.jsx";
 import RosterMarket from "./RosterMarket.jsx";
 
