@@ -55,7 +55,7 @@ const STARTER_NEEDS = [
  ["Lateral-esquerdo",1],
  ["Volante",2],
  ["Meio-campo",1],
- ["Atacante",3]
+ ["Atacante",2]
 ];
 
 function hasValidSquadComposition(teamRoster){
@@ -105,6 +105,7 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
  const myTeam=current?.teams?.[participant?.id],editableTeam=outgoing||myTeam;
  const readyMap=current?.ready||{},myReady=!!readyMap[participant?.id],otherReady=!!readyMap[participants.find(p=>p.id!==participant?.id)?.id];
  const ready=participants.length===2&&participants.every(p=>hasValidSquadComposition(roster.filter(r=>r.participant_id===p.id)));
+ const lineupPreviews=participants.map(p=>({participant:p,...makeLineup(roster.filter(r=>r.participant_id===p.id))}));
 
  async function load(){
   const {data,error}=await supabase.from("rooms").select("match_state,match_history,match_series,match_result").eq("id",roomId).single();
@@ -160,6 +161,7 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
   <p className="eyebrow">NOVA ETAPA • CAMPO</p><h3>Central de partidas</h3>
   <p>Partida de 90 minutos, avanço manual em blocos de 15 minutos, ajustes táticos nas pausas e resultado sincronizado.</p>
   {(!current||current.status==="finished")?<div className="match-launch">
+   <div className="lineup-preview-grid">{lineupPreviews.map(team=><section className="panel lineup-preview" key={team.participant.id}><p className="eyebrow">PRÉVIA DA ESCALAÇÃO • {team.participant.display_name}</p><b>11 titulares automáticos</b>{team.starters.map((p,i)=><div className="bid-row" key={p.id}><span>{String(i+1).padStart(2,"0")} • {p.player_name}<small>{p.position}</small></span><b>{p.rating||75}</b></div>)}<b>Banco • {team.bench.length} jogadores</b>{team.bench.map((p,i)=><div className="bid-row" key={p.id}><span>{String(i+1).padStart(2,"0")} • {p.player_name}<small>{p.position}</small></span><b>{p.rating||75}</b></div>)}</section>)}</div>
    {isHost&&!seriesActive?<button className="primary" disabled={busy} onClick={()=>startMatch(false)}><Play size={17}/>{history.length?"Iniciar revanche":"Sortear técnicos e iniciar"}</button>:!isHost?<div className="draw-note"><Clock3 size={17}/>{seriesActive?"Aguardando o organizador iniciar o próximo jogo da série.":"Aguardando o organizador iniciar o confronto."}</div>:null}
    {isHost&&<button className="secondary" disabled={busy} onClick={()=>startMatch(true)}><Trophy size={17}/>{seriesActive?"Próximo jogo da melhor de 3":"Iniciar melhor de 3"}</button>}
    {current?.status==="finished"&&<div className="match-result"><p className="eyebrow">APITO FINAL</p><h2>{current.result?.home?.goals??0} × {current.result?.away?.goals??0}</h2><h3>{current.result?.winner==="Empate"?"Empate":current.result?.winner?"Vitória de "+current.result.winner:"Partida encerrada"}</h3>{Object.values(current.teams||{}).map(t=><p key={t.participant.id}>{teamName(t)} — Técnico: <b>{t.coach.name}</b></p>)}{series&&<p>{getSeriesSummary(series,participants)}</p>}</div>}
