@@ -122,8 +122,20 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public
-as $$
+as $
 begin
+  -- Serialize fixture writes per round so concurrent requests cannot schedule
+  -- the same team twice in that round.
+  perform 1
+  from public.championship_rounds r
+  where r.id = new.round_id
+    and r.championship_id = new.championship_id
+  for update;
+
+  if not found then
+    raise exception 'Rodada não encontrada neste campeonato.';
+  end if;
+
   if exists (
     select 1
     from public.championship_fixtures f
