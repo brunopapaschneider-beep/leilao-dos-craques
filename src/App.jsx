@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { Gavel, Users, Wallet, ShieldCheck, Plus, Minus, Radio, Trophy, LogOut } from "lucide-react";
+import { Gavel, Users, Wallet, ShieldCheck, Plus, Minus, Radio, Trophy, LogOut, Activity, Clock3, TrendingUp, Shuffle } from "lucide-react";
 import MatchCenter from "./MatchCenter.jsx";
+import RosterMarket from "./RosterMarket.jsx";
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -48,6 +49,15 @@ const CLUBS = [
 
 const SORTED_CLUBS = [...CLUBS].sort((a,b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }));
 
+const POSITION_QUOTAS = {"Goleiro":2,"Lateral-direito":2,"Zagueiro":4,"Lateral-esquerdo":2,"Volante":2,"Meio-campo":3,"Atacante":3};
+const STARTER_SQUAD_SIZE = Object.values(POSITION_QUOTAS).reduce((sum,n)=>sum+n,0);
+function RosterPitch({players}) {
+ const groups=[{label:"ATAQUE",positions:["Atacante"]},{label:"MEIO-CAMPO",positions:["Volante","Meio-campo"]},{label:"DEFESA",positions:["Lateral-esquerdo","Zagueiro","Lateral-direito"]},{label:"GOLEIROS",positions:["Goleiro"]}];
+ const short={"Lateral-direito":"LD","Lateral-esquerdo":"LE","Meio-campo":"MEI","Volante":"VOL","Atacante":"ATA","Zagueiro":"ZAG","Goleiro":"GOL"};
+ return <section className="pitch-panel"><div className="pitch-heading"><div><p className="eyebrow">VISÃO TÁTICA</p><h3>Elenco por posição</h3></div><b>{players.length}/23</b></div><div className="football-pitch"><div className="pitch-line pitch-halfway"/><div className="pitch-circle"/>{groups.map(group=><div className="pitch-row" key={group.label}>{group.positions.flatMap(position=>players.filter(p=>p.position===position).sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).map(p=><div className="pitch-player" key={p.id||p.player_name}>{p.image_url?<img src={p.image_url} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>:<span className="pitch-initial">{p.player_name?.slice(0,1)}</span>}<small>{p.player_name}</small><em>{short[position]}</em></div>))}</div>)}</div><div className="position-progress">{Object.entries(POSITION_QUOTAS).map(([position,quota])=>{const count=players.filter(p=>p.position===position).length,done=count>=quota;return <div className="position-progress-row" key={position}><span>{position}</span><div className="position-progress-track"><i style={{width:Math.min(100,count/quota*100)+"%"}}/></div><b className={done?"complete":""}>{count}/{quota}</b></div>;})}</div><p className="pitch-footnote">As 18 vagas posicionais formam a composição principal. As cinco vagas restantes serão completadas na etapa de preenchimento final.</p></section>;
+}
+
+
 function ClubBadge({wiki,name,large=false}) {
  const [src,setSrc]=useState("");
  useEffect(()=>{if(!wiki){setSrc("");return;}let cancelled=false;fetch(`https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(wiki)}`).then(r=>r.ok?r.json():Promise.reject()).then(d=>{if(!cancelled)setSrc(d?.thumbnail?.source||d?.originalimage?.source||"");}).catch(()=>{if(!cancelled)setSrc("");});return()=>{cancelled=true;};},[wiki]);
@@ -82,20 +92,42 @@ export default function App() {
   const [myPrivate, setMyPrivate] = useState(null);
   const [myProxy, setMyProxy] = useState(null);
   const [bidMode, setBidMode] = useState("automatic");
+  const [bidModeTouched, setBidModeTouched] = useState(false);
+  const bidModeTouchedRef = useRef(false);
+  const saveLimitInFlightRef = useRef(false);
 
   const participant = useMemo(() => participants.find(p => p.id === profile?.participant_id), [participants, profile]);
   const isHost = participant?.is_host === true;
   const normalDrawTurnParticipantId = room?.draw_turn_participant_id || participants[0]?.id;
-  const legendsPhaseActive = room?.auction_phase !== "players";
+  const activeRoster = useMemo(() => roster.filter(r => (r.roster_status || "active") === "active"), [roster]);
+
+  const myActiveRoster = useMemo(() => activeRoster.filter(r => r.participant_id === participant?.id), [activeRoster, participant?.id]);
+  const myPositionCount = lot?.position ? myActiveRoster.filter(r => r.position === lot.position).length : 0;
+  const myPositionQuota = lot?.position ? POSITION_QUOTAS[lot.position] : null;
+  const positionBlockedForMe = !!lot && (lot.is_legend ? (myActiveRoster.length >= 23) : myActiveRoster.length >= STARTER_SQUAD_SIZE || myPositionQuota == null || myPositionCount >= myPositionQuota);
+
   const legendCounts = participants.map(p => ({
     id: p.id,
-    count: roster.filter(r => r.participant_id === p.id && r.is_legend).length
+    count: activeRoster.filter(r => r.participant_id === p.id && r.is_legend).length
   }));
+  // Reabre a fase de lendas também na interface quando o banco ainda está em
+  // "players", mas algum participante não completou 3/3.
+  const legendsPhaseActive = room?.auction_phase === "legends" ||
+    (participants.length === 2 && legendCounts.some(p => p.count < 3));
+  const legendsComplete = room?.auction_phase === "legends_complete";
   const playerWithLegendSlots = legendCounts.find(p => p.count < 3);
   const otherPlayerWithLegendSlots = legendCounts.filter(p => p.count < 3);
   const forcedLegendDrawerId = legendsPhaseActive && otherPlayerWithLegendSlots.length === 1
     ? otherPlayerWithLegendSlots[0].id
     : null;
+  // Durante a conclusão das lendas, somente o participante com vaga pendente
+  // pode configurar e enviar lances no lote de lenda, independentemente de
+  // qualquer contagem de elenco temporariamente desatualizada no cliente.
+  const legendBidBlocked = !!lot?.is_legend && (
+    forcedLegendDrawerId
+      ? participant?.id !== forcedLegendDrawerId
+      : activeRoster.filter(r => r.participant_id === participant?.id && r.is_legend).length >= 3
+  );
   const drawTurnParticipantId = forcedLegendDrawerId || normalDrawTurnParticipantId;
   const isMyDrawTurn = participant?.id === drawTurnParticipantId;
   const drawTurnName = participants.find(p => p.id === drawTurnParticipantId)?.display_name || "Jogador 1";
@@ -105,23 +137,28 @@ export default function App() {
   const chosenBid = manualBid === "" ? nextBid : Number(manualBid);
   const myTop = highest?.participant_id === participant?.id;
   const mySpent = Number(participant?.spent || 0);
-  const myBalance = Math.max(0, Number(participant?.budget || 0) - mySpent);
-  const rosterCounts = useMemo(() => participants.map(p => ({...p, rosterCount: roster.filter(r => r.participant_id === p.id).length, legendCount: roster.filter(r => r.participant_id === p.id && r.is_legend).length, balance: Math.max(0, Number(p.budget || 0) - Number(p.spent || 0))})), [participants, roster]);
-  const myLegendCount = roster.filter(r => r.participant_id === participant?.id && r.is_legend).length;
+  const myBalance = Math.max(0, Number(participant?.budget || 0) - mySpent + Number(participant?.market_credit || 0));
+  const rosterCounts = useMemo(() => participants.map(p => ({...p, rosterCount: activeRoster.filter(r => r.participant_id === p.id).length, legendCount: activeRoster.filter(r => r.participant_id === p.id && r.is_legend).length, balance: Math.max(0, Number(p.budget || 0) - Number(p.spent || 0) + Number(p.market_credit || 0))})), [participants, activeRoster]);
+  const myLegendCount = activeRoster.filter(r => r.participant_id === participant?.id && r.is_legend).length;
   const myLegendLimitReached = myLegendCount >= 3;
   const bothLegendLimitsReached = legendCounts.length === 2 && legendCounts.every(p => p.count >= 3);
-  const effectiveAuctionPhase = room?.auction_phase === "players" || bothLegendLimitsReached ? "players" : "legends";
-  const auctionPhaseLabel = effectiveAuctionPhase === "players" ? "FASE DOS DEMAIS JOGADORES" : "FASE DAS LENDAS";
-  const allBudgetsExhausted = participants.length === 2 && rosterCounts.every(p => p.balance <= 0);
+  const effectiveAuctionPhase = room?.auction_phase || "legends";
+  const auctionPhaseLabel = effectiveAuctionPhase === "players"
+    ? "FASE DOS DEMAIS JOGADORES"
+    : legendsComplete || bothLegendLimitsReached
+      ? "LENDAS CONCLUÍDAS • AGUARDANDO CLUBES"
+      : "FASE DAS LENDAS";
+  const allBudgetsExhausted = participants.length === 2 && rosterCounts.every(p => p.balance < 1);
   const oneRosterComplete = rosterCounts.some(p => p.rosterCount >= 23);
-  const completionReady = !lot && rosterCounts.some(p => p.rosterCount < 23) && (allBudgetsExhausted || oneRosterComplete);
+  const completionReady = !lot && bothLegendLimitsReached && rosterCounts.some(p => p.rosterCount < 23) && (allBudgetsExhausted || oneRosterComplete);
+  const randomModeReady = !lot && participants.length === 2 && rosterCounts.every(p => p.rosterCount === 0);
 
   useEffect(() => { if (participant?.club_name) setClubDraft(participant.club_name); }, [participant?.club_name]);
 
   // Sugere sempre o saldo disponível como teto inicial de cada novo lote.
   useEffect(() => {
-    if (lot?.id && participant) setLimit(String(Math.max(0, Number(participant.budget || 0) - Number(participant.spent || 0))));
-  }, [lot?.id, participant?.id, participant?.budget, participant?.spent]);
+    if (lot?.id && participant) setLimit(String(Math.max(0, Number(participant.budget || 0) - Number(participant.spent || 0) + Number(participant.market_credit || 0))));
+  }, [lot?.id, participant?.id, participant?.budget, participant?.spent, participant?.market_credit]);
 
   useEffect(() => { setManualBid(lot ? String(lot.current_winner ? Number(lot.current_bid) + Math.max(1, Math.trunc(Number(increment) || 1)) : Number(lot.starting_bid)) : ""); }, [lot?.id, lot?.current_bid, lot?.current_winner, lot?.starting_bid, increment]);
 
@@ -149,19 +186,52 @@ export default function App() {
     setBusy(true); setMessage("");
     const {data, error} = await supabase.auth.signInAnonymously();
     setBusy(false);
-    if (error) setMessage(errText(error)); else setSession(data.session);
+    if (error) setMessage(auctionErrorText(error, lot?.position)); else setSession(data.session);
   }
 
   async function loadRoom(roomId, participantId) {
     if (!supabase) return;
     const [r, ps, l, rs] = await Promise.all([
       supabase.from("rooms").select("*").eq("id", roomId).single(),
-      supabase.from("participants").select("id,display_name,is_host,budget,spent,connected,created_at,club_name,club_wiki_title,passed_lot_id").eq("room_id", roomId).order("created_at"),
+      supabase.from("participants").select("id,display_name,is_host,budget,spent,market_credit,connected,created_at,club_name,club_wiki_title,passed_lot_id").eq("room_id", roomId).order("created_at", {ascending:true}).order("id", {ascending:true}),
       supabase.from("auction_lots").select("*").eq("room_id", roomId).eq("status","open").maybeSingle(),
-      supabase.from("roster").select("id,player_name,position,winning_bid,participant_id,rating,is_legend").eq("room_id", roomId)
+      supabase.from("roster").select("id,player_name,position,winning_bid,original_cost,roster_status,released_at,participant_id,rating,is_legend,player_id,image_url,created_at").eq("room_id", roomId).order("created_at", {ascending:false})
     ]);
     if (r.error) { setMessage("Sala não encontrada ou sessão expirada."); return; }
-    setRoom(r.data); setParticipants(ps.data || []); setLot(l.data || null); setRoster(rs.data || []);
+
+    // Enriquece o lote aberto com o cadastro mestre do atleta.
+    // Lotes antigos podem ter sido criados antes do preenchimento de fotos e perfil
+    // em player_catalog; a interface deve sempre refletir o cadastro atualizado.
+    let hydratedLot = l.data || null;
+    if (hydratedLot?.player_id) {
+      const { data: catalogPlayer, error: catalogError } = await supabase
+        .from("player_catalog")
+        .select("image_url,image_source_url,profile_source_url,last_club,last_club_country,last_club_season,peak_career,peak_season,peak_club,peak_club_country,peak_club_crest_url,last_club_crest_url,primary_position,secondary_positions")
+        .eq("id", hydratedLot.player_id)
+        .maybeSingle();
+
+      if (catalogError) {
+        console.error("Falha ao carregar perfil do catálogo:", catalogError);
+      } else if (catalogPlayer) {
+        const profileFields = [
+          "image_url", "image_source_url", "profile_source_url",
+          "last_club", "last_club_country", "last_club_season",
+          "peak_career", "peak_season", "peak_club", "peak_club_country",
+          "peak_club_crest_url", "last_club_crest_url",
+          "primary_position", "secondary_positions"
+        ];
+        hydratedLot = {
+          ...hydratedLot,
+          ...Object.fromEntries(
+            profileFields
+              .filter(field => catalogPlayer[field] != null && catalogPlayer[field] !== "")
+              .map(field => [field, catalogPlayer[field]])
+          )
+        };
+      }
+    }
+
+    setRoom(r.data); setParticipants(ps.data || []); setLot(hydratedLot); setRoster(rs.data || []);
     if (l.data) {
       const {data: bs} = await supabase.from("bids").select("id,lot_id,participant_id,amount,created_at").eq("lot_id", l.data.id).order("amount");
       setBids(bs || []);
@@ -169,10 +239,28 @@ export default function App() {
     const {data: priv} = await supabase.rpc("get_my_private_limit");
     setMyPrivate(priv == null ? null : {max_bid:Number(priv)});
     if (l.data) {
-      const {data: proxy} = await supabase.rpc("get_my_lot_proxy_setting", {p_lot_id:l.data.id});
-      setMyProxy(proxy?.configured ? {lot_id:l.data.id, mode:proxy.mode || "automatic", max_bid:proxy.max_bid == null ? null : Number(proxy.max_bid), increment:Number(proxy.increment)} : null);
-      setBidMode(proxy?.mode || "automatic");
-    } else { setMyProxy(null); setBidMode("automatic"); }
+      const {data: proxy, error: proxyError} = await supabase
+        .from("lot_proxy_settings")
+        .select("lot_id,participant_id,bid_mode,max_bid,increment")
+        .eq("lot_id", l.data.id)
+        .eq("participant_id", participantId)
+        .maybeSingle();
+      if (proxyError) {
+        console.error("Falha ao carregar configuração de disputa:", proxyError);
+        setMyProxy(null);
+      } else {
+        setMyProxy(proxy ? {
+          lot_id: proxy.lot_id,
+          mode: proxy.bid_mode || "automatic",
+          max_bid: proxy.max_bid == null ? null : Number(proxy.max_bid),
+          increment: Number(proxy.increment)
+        } : null);
+      }
+      if (!bidModeTouchedRef.current) setBidMode(proxy?.bid_mode || "automatic");
+    } else {
+      setMyProxy(null);
+      if (!bidModeTouchedRef.current) setBidMode("automatic");
+    }
   }
 
   useEffect(() => {
@@ -199,6 +287,34 @@ export default function App() {
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [lot?.id]);
+
+  function auctionErrorText(error, position = lot?.position) {
+    const raw = errText(error);
+    const normalized = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (!normalized.includes("este jogador nao preenche uma vaga disponivel")) return raw;
+
+    const myPlayers = activeRoster.filter(r => r.participant_id === participant?.id);
+    if (myPlayers.length >= 23) {
+      return "Seu elenco já possui 23 jogadores. Não há vagas disponíveis para novas contratações.";
+    }
+
+    const quotas = {
+      "Goleiro": 2,
+      "Lateral-direito": 2,
+      "Zagueiro": 4,
+      "Lateral-esquerdo": 2,
+      "Volante": 2,
+      "Meio-campo": 3,
+      "Atacante": 3
+    };
+    const quota = quotas[position];
+    const count = myPlayers.filter(r => r.position === position).length;
+    if (quota && count >= quota) {
+      return `Você já preencheu as vagas de ${position} da sua composição principal. Priorize as posições ainda pendentes antes de contratar reservas.`;
+    }
+
+    return "Este jogador não pode ser contratado porque não há uma vaga disponível na composição principal do seu elenco.";
+  }
 
   async function runRpc(fn, args, onDone) {
     setBusy(true); setMessage("");
@@ -249,50 +365,79 @@ export default function App() {
   }
 
   async function setMyLimit() {
-    if (lot?.is_legend && myLegendLimitReached) return setMessage("Você já contratou 3 lendas e não pode disputar outra.");
+    if (saveLimitInFlightRef.current) return;
+    if (legendBidBlocked) return setMessage("Somente o participante que ainda precisa completar as lendas pode disputar este jogador.");
     if (myBalance <= 0) return setMessage("Seu saldo está zerado. Você não pode configurar lances.");
     if (!lot?.id) return setMessage("Não há jogador em disputa.");
-    setBusy(true); setMessage("");
-    const {data,error} = await supabase.rpc("save_lot_proxy", {
-      p_lot_id: lot.id,
-      p_max_bid: bidMode === "automatic" ? Number(limit) : null,
-      p_increment: Number(increment),
-      p_mode: bidMode
-    });
-    setBusy(false);
-    if (error) return setMessage(errText(error));
-    setMyPrivate(bidMode === "automatic" ? {max_bid:Number(limit)} : null);
-    setMyProxy({lot_id:lot.id, mode:bidMode, max_bid:bidMode === "automatic" ? Number(limit) : null, increment:Number(increment)});
-    if (data?.resolved && data?.covered) {
-      setMessage(data.you_won ? "Disputa automática concluída: você venceu pelo menor valor necessário." : "O adversário venceu automaticamente pelo menor valor necessário.");
-    } else if (data?.automatic_reply) {
-      setMessage("Configuração salva. O lance automático respondeu à oferta manual.");
-    } else if (bidMode === "manual") {
-      setMessage("Modo manual ativado. Agora você decide quando e quanto ofertar.");
-    } else {
-      setMessage(data?.waiting_for_opponent ? "Modo automático salvo em sigilo. Aguardando a configuração do adversário." : "Configuração automática salva. O sistema responderá aos lances manuais dentro do seu limite.");
+
+    // Trava síncrona: impede cliques repetidos antes do React atualizar "busy".
+    saveLimitInFlightRef.current = true;
+    setBusy(true);
+    setMessage("");
+
+    try {
+      const {data,error} = await supabase.rpc("save_lot_proxy", {
+        p_lot_id: lot.id,
+        p_max_bid: bidMode === "automatic" ? Number(limit) : null,
+        p_increment: Number(increment),
+        p_mode: bidMode
+      });
+
+      if (error) {
+        setMessage(auctionErrorText(error, lot?.position));
+        return;
+      }
+
+      setMyPrivate(bidMode === "automatic" ? {max_bid:Number(limit)} : null);
+      setMyProxy({lot_id:lot.id, mode:bidMode, max_bid:bidMode === "automatic" ? Number(limit) : null, increment:Number(increment)});
+      setBidModeTouched(false);
+      bidModeTouchedRef.current = false;
+
+      if (data?.resolved && data?.covered) {
+        setMessage(data.already_resolved
+          ? (data.you_won ? "Disputa automática já estava concluída: você venceu." : "Disputa automática já estava concluída: o adversário venceu.")
+          : (data.you_won ? "Disputa automática concluída: você venceu pelo menor valor necessário." : "O adversário venceu automaticamente pelo menor valor necessário."));
+      } else if (data?.automatic_reply) {
+        setMessage("Configuração salva. O lance automático respondeu à oferta manual.");
+      } else if (bidMode === "manual") {
+        setMessage("Modo manual ativado. Agora você decide quando e quanto ofertar.");
+      } else {
+        setMessage(data?.waiting_for_opponent ? "Modo automático salvo em sigilo. Aguardando a configuração do adversário." : "Configuração automática salva. O sistema responderá aos lances manuais dentro do seu limite.");
+      }
+
+      if (profile) await loadRoom(profile.room_id, profile.participant_id);
+    } catch (e) {
+      setMessage(errText(e));
+    } finally {
+      saveLimitInFlightRef.current = false;
+      setBusy(false);
     }
-    if (profile) await loadRoom(profile.room_id, profile.participant_id);
   }
 
   async function openLot() {
+    if (effectiveAuctionPhase === "legends_complete") return setMessage("As lendas foram concluídas, mas a sala ainda aguarda a liberação automática do catálogo de clubes. Atualize a sala ou contate o organizador.");
     if (!isMyDrawTurn) return setMessage(effectiveAuctionPhase === "legends" && forcedLegendDrawerId ? `Somente ${drawTurnName} pode sortear enquanto completa as três lendas.` : `A vez de sortear é de ${drawTurnName}.`);
-    if (allBudgetsExhausted) return setMessage("Os dois orçamentos foram encerrados. Use o preenchimento aleatório dos elencos.");
+    if (allBudgetsExhausted) return setMessage("Os saldos disponíveis estão abaixo de R$ 1,00. Use o preenchimento automático dos elencos.");
     await runRpc("open_random_auction_lot", {
       p_participant_id: participant.id
     });
   }
 
   async function completeRostersRandomly() {
-    if (!isHost || !completionReady || lot) return;
+    if (!isHost || !completionReady || lot || !participant?.id) return;
     await runRpc("fill_remaining_rosters_randomly", {
       p_participant_id: participant.id
     });
   }
 
+  async function createRandomRosters() {
+    if (!isHost || !randomModeReady || lot || !participant?.id) return;
+    await runRpc("create_random_rosters_23", { p_participant_id: participant.id });
+  }
+
   async function bid() {
-    if (lot?.is_legend && myLegendLimitReached) return setMessage("Você já contratou 3 lendas e não pode disputar outra.");
-    if (myBalance <= 0) return setMessage("Seu saldo está zerado. Você não pode ofertar.");
+    if (legendBidBlocked) return setMessage("Somente o participante que ainda precisa completar as lendas pode disputar este jogador.");
+    if (myBalance < 1) return setMessage("Seu saldo é inferior a R$ 1,00. Você não pode ofertar.");
     if (myProxy?.mode !== "manual" || myProxy?.lot_id !== lot?.id) return setMessage("Ative o modo manual neste jogador antes de ofertar.");
     if (!Number.isInteger(chosenBid) || chosenBid < nextBid) return setMessage(`Informe um lance inteiro a partir de ${money(nextBid)}.`);
     if (chosenBid > myBalance) return setMessage("Saldo insuficiente para esse lance.");
@@ -300,23 +445,26 @@ export default function App() {
   }
 
   async function pass() {
-    await runRpc("pass_auction_lot", {});
+    if (!participant?.id) return setMessage("Participante não identificado nesta sala.");
+    await runRpc("pass_auction_lot", {p_participant_id:participant.id});
   }
 
   async function respondOverbid(action) {
     if (!lot?.id) return;
-    if (action !== "decline" && lot.is_legend && myLegendLimitReached) return setMessage("Você já contratou 3 lendas. Só pode declinar deste lote.");
+    if (action !== "decline" && legendBidBlocked) return setMessage("Somente o participante que ainda precisa completar as lendas pode continuar nesta disputa.");
     const newMax = Number(limit);
     if (action === "automatic" && (!Number.isInteger(newMax) || newMax <= Number(lot.current_bid) || newMax > myBalance)) {
       return setMessage(`Informe um novo máximo inteiro, acima de ${money(lot.current_bid)} e dentro do seu saldo.`);
     }
     setBusy(true); setMessage("");
+    if (!participant?.id) return setMessage("Participante não identificado nesta sala.");
     const {data,error} = await supabase.rpc("respond_to_overbid", {
       p_action: action,
-      p_new_max: action === "automatic" ? newMax : null
+      p_new_max: action === "automatic" ? newMax : null,
+      p_participant_id: participant.id
     });
     setBusy(false);
-    if (error) return setMessage(errText(error));
+    if (error) return setMessage(auctionErrorText(error, lot?.position));
     if (action === "decline") setMessage("Você declinou da disputa. O jogador foi arrematado pelo maior lance atual.");
     else if (action === "manual") {
       setBidMode("manual");
@@ -344,49 +492,52 @@ export default function App() {
   return <main className="shell">
     <header className="top"><div className="brand"><Gavel/> LEILÃO DOS CRAQUES</div><div className="top-right"><span className="pill"><Radio size={14}/> Ao vivo</span><button className="icon-button" onClick={logout} title="Sair"><LogOut size={17}/></button></div></header>
     <section className="room-banner"><div><p className="eyebrow">SALA PRIVADA</p><h2>Código: <strong>{room.room_code}</strong></h2><p>Compartilhe este código com o outro computador.</p></div><div className="room-stat"><Users/><b>{participants.length}/2</b><small>participantes</small><span className="pill">{auctionPhaseLabel}</span></div></section>
-    <section className="roster-duel" aria-label="Elencos dos participantes">{participants.map((p,index)=>{const teamRoster=roster.filter(r=>r.participant_id===p.id);const invested=teamRoster.reduce((sum,r)=>sum+Number(r.winning_bid||0),0);const balance=Math.max(0,Number(p.budget||0)-invested);const colors=clubColors(p.club_name);return <article className="roster-team" key={p.id} style={{"--club-primary":colors[0],"--club-secondary":colors[1]}}><header className="roster-team-head"><div className="roster-team-identity"><ClubBadge wiki={p.club_wiki_title} name={p.club_name} large/><div><p className="eyebrow">JOGADOR {index+1}</p><h2>{p.display_name}</h2><span>{p.club_name||"Clube não selecionado"}</span></div></div><strong className="roster-count">{teamRoster.length}<small>/23</small></strong></header><div className="roster-finance"><div><small>Investido</small><b>{money(invested)}</b></div><div><small>Saldo</small><b>{money(balance)}</b></div></div><small className="legend-count">Lendas contratadas: {teamRoster.filter(r=>r.is_legend).length}/3</small><div className="roster-list">{teamRoster.length?teamRoster.map((r,i)=><div className="roster-player" key={r.id}><span className="roster-number">{String(i+1).padStart(2,"0")}</span><span className="roster-player-info"><b>{r.player_name}</b><small>{r.is_legend ? "LENDA • " : ""}{r.position}</small></span><strong>{money(r.winning_bid)}</strong></div>):<div className="roster-empty">Nenhum jogador contratado ainda.</div>}</div></article>;})}</section>
+    <section className="roster-duel" aria-label="Elencos dos participantes">{participants.map((p,index)=>{const teamRoster=activeRoster.filter(r=>r.participant_id===p.id);const invested=teamRoster.reduce((sum,r)=>sum+Number(r.winning_bid||0),0);const balance=Math.max(0,Number(p.budget||0)-Number(p.spent||0)+Number(p.market_credit||0));const colors=clubColors(p.club_name);return <article className="roster-team" key={p.id} style={{"--club-primary":colors[0],"--club-secondary":colors[1]}}><header className="roster-team-head"><div className="roster-team-identity"><ClubBadge wiki={p.club_wiki_title} name={p.club_name} large/><div><p className="eyebrow">JOGADOR {index+1}</p><h2>{p.display_name}</h2><span>{p.club_name||"Clube não selecionado"}</span></div></div><strong className="roster-count">{teamRoster.length}<small>/23</small></strong></header><div className="roster-finance"><div><small>Investido</small><b>{money(invested)}</b></div><div><small>Saldo</small><b>{money(balance)}</b></div></div><RosterPitch players={teamRoster}/><small className="legend-count">Lendas contratadas: {teamRoster.filter(r=>r.is_legend).length}/3</small><div className="roster-list">{teamRoster.length?teamRoster.map((r,i)=><div className="roster-player" key={r.id}><span className="roster-number">{String(i+1).padStart(2,"0")}</span><span className="roster-player-info"><b>{r.player_name}</b><small>{r.is_legend ? "LENDA • " : ""}{r.position}</small></span><strong>{money(r.winning_bid)}</strong></div>):<div className="roster-empty">Nenhum jogador contratado ainda.</div>}</div></article>;})}</section>
     <section className="layout">
       <div className="main-col">
         <article className="auction panel">
-          <div className="auction-head"><div className="player-heading"><p className="eyebrow">DISPUTA ATUAL</p><h2>{lot?.player_name || "Aguardando jogador"}</h2><p>{lot ? `${lot.is_legend ? "LENDA • " : ""}${lot.position} • ${lot.nationality || "Craque internacional"} • ${lot.status === "open" ? "Leilão aberto" : lot.status}` : "O administrador pode sortear o próximo craque."}{lot?.rating ? ` • Nota ${lot.rating}/100` : ""}</p>{lot && <div className="player-profile-meta">{lot.last_club ? <p><b>Último clube:</b> {lot.last_club}{lot.last_club_country ? ` • ${lot.last_club_country}` : ""}{lot.last_club_season ? ` • ${lot.last_club_season}` : ""}</p> : <p><b>Último clube:</b> Cadastro em revisão</p>}{lot.peak_career ? <p><b>Melhor fase:</b> {lot.peak_career}{lot.peak_season ? ` • ${lot.peak_season}` : ""}</p> : <p><b>Melhor fase:</b> Cadastro em revisão</p>}</div>}</div>{lot ? <div className="player-photo">{playerPhoto ? <img src={playerPhoto} alt={lot.player_name} /> : <div className="player-placeholder"><Trophy size={30}/><span>{lot.player_name.slice(0,1)}</span></div>}</div> : <div className="hammer"><Gavel/></div>}</div>
+          <div className="auction-head"><div className="player-heading"><p className="eyebrow">DISPUTA ATUAL</p><h2>{lot?.player_name || "Aguardando jogador"}</h2><p>{lot ? `${lot.is_legend ? "LENDA • " : ""}${lot.position} • ${lot.nationality || "Craque internacional"} • ${lot.status === "open" ? "Leilão aberto" : lot.status}` : "O administrador pode sortear o próximo craque."}{lot?.rating ? ` • Nota ${lot.rating}/100` : ""}</p>{lot && <div className="player-profile-meta">{lot.last_club ? <p><b>Último clube:</b> {lot.last_club}{lot.last_club_country ? ` • ${lot.last_club_country}` : ""}{lot.last_club_season ? ` • ${lot.last_club_season}` : ""}</p> : <p><b>Último clube:</b> Cadastro em revisão</p>}{lot.peak_career ? <p><b>Melhor fase:</b> {lot.peak_career}{lot.peak_season ? ` • ${lot.peak_season}` : ""}</p> : <p><b>Melhor fase:</b> Cadastro em revisão</p>}</div>}</div>{lot ? <div className="player-photo">{playerPhoto ? <img src={playerPhoto} alt={lot.player_name} referrerPolicy="no-referrer" onError={() => setPlayerPhoto("")} /> : <div className="player-placeholder"><Trophy size={30}/><span>{lot.player_name.slice(0,1)}</span></div>}</div> : <div className="hammer"><Gavel/></div>}</div>
           {lot ? <>
             <div className="price">{money(lot.current_bid || lot.starting_bid)}</div>
+            <div className="muted">Valor-base do jogador: {money(lot.base_value ?? lot.starting_bid)}</div>
             <div className="muted">Maior lance público</div>
-            {myBalance > 0 ? (lot.is_legend && myLegendLimitReached ? <div className="notice small">Você já contratou 3 lendas. Não pode disputar outra lenda, mas pode continuar na fase seguinte.</div> : <>
-              <div className="bid-settings bid-settings-mode">
-                <div className="mode-picker"><label>Como deseja disputar este jogador?</label><select value={bidMode} onChange={e=>setBidMode(e.target.value)}><option value="automatic">Automático — o sistema oferece por mim</option><option value="manual">Manual — eu escolho cada lance</option></select></div>
+            {myBalance > 0 ? (legendBidBlocked ? <div className="notice small">Somente o participante que ainda precisa completar as lendas pode disputar este jogador.</div> : <>
+              {!positionBlockedForMe && <><div className="bid-settings bid-settings-mode">
+                <div className="mode-picker"><label>Como deseja disputar este jogador?</label><select value={bidMode} onChange={e=>{setBidMode(e.target.value);setBidModeTouched(true);bidModeTouchedRef.current=true;}}><option value="automatic">Automático — o sistema oferece por mim</option><option value="manual">Manual — eu escolho cada lance</option></select></div>
                 {bidMode === "automatic" ? <>
                   <div><label>Meu valor máximo (R$)</label><input type="number" min="1" max={myBalance} step="1" value={limit} onChange={e=>setLimit(e.target.value)}/></div>
                   <div><label>Incremento automático (R$)</label><input type="number" min="1" step="1" value={increment} onChange={e=>setIncrement(e.target.value)}/></div>
                 </> : <div className="manual-mode-hint">Você enviará cada oferta manualmente. Se o adversário estiver no automático, o sistema poderá responder dentro do limite privado dele.</div>}
                 <button className="secondary" disabled={busy || (bidMode === "automatic" && (!limit || Number(limit) < Number(lot.starting_bid) || !Number.isInteger(Number(limit)) || Number(limit) > myBalance)) || Number(increment) < 1 || !Number.isInteger(Number(increment))} onClick={setMyLimit}>{bidMode === "automatic" ? "Salvar automático" : "Ativar modo manual"}</button>
               </div>
-              <div className="notice small"><ShieldCheck size={16}/> Cada participante escolhe seu modo. Automático responde dentro do teto privado; manual permite escolher cada oferta. Os limites automáticos não são revelados ao adversário.</div>
+              <div className="notice small"><ShieldCheck size={16}/> Cada participante escolhe seu modo. Automático responde dentro do teto privado; manual permite escolher cada oferta. Os limites automáticos não são revelados ao adversário.</div></>}
+              {positionBlockedForMe && <div className="notice small"><ShieldCheck size={16}/> Você já completou as vagas necessárias para {lot.position}. Este jogador ficará disponível somente para o participante que ainda precisa dessa posição.</div>}
             </>) : <div className="notice small"><ShieldCheck size={16}/> Seu saldo acabou. Você não pode mais ofertar; pode desistir deste jogador para que o adversário conclua o arremate.</div>}
             {lot.awaiting_response_from === participant?.id ? <div className="panel overbid-decision">
               <p className="eyebrow">DECISÃO NECESSÁRIA</p>
               <h3>Seu limite automático foi superado!</h3>
-              <p>{lot.is_legend && myLegendLimitReached ? "Você já contratou 3 lendas e não pode cobrir este lance. Você pode apenas declinar." : "O adversário cobriu seu máximo. Você pode continuar aumentando seu limite, seguir manualmente ou declinar da disputa."}</p>
+              <p>{legendBidBlocked ? "Você não pode continuar nesta disputa de lenda. Você pode apenas declinar." : "O adversário cobriu seu máximo. Você pode continuar aumentando seu limite, seguir manualmente ou declinar da disputa."}</p>
               <label>Novo máximo automático (R$)</label>
               <input type="number" min={Number(lot.current_bid)+1} step="1" value={limit} onChange={e=>setLimit(e.target.value)}/>
               <div className="decision-actions">
-                <button className="primary" disabled={busy || (lot.is_legend && myLegendLimitReached) || !Number.isInteger(Number(limit)) || Number(limit)<=Number(lot.current_bid) || Number(limit)>myBalance} onClick={()=>respondOverbid("automatic")}>Aumentar máximo e continuar</button>
-                <button className="secondary" disabled={busy || (lot.is_legend && myLegendLimitReached)} onClick={()=>respondOverbid("manual")}>Continuar manualmente</button>
+                {!positionBlockedForMe && <><button className="primary" disabled={busy || legendBidBlocked || !Number.isInteger(Number(limit)) || Number(limit)<=Number(lot.current_bid) || Number(limit)>myBalance} onClick={()=>respondOverbid("automatic")}>Aumentar máximo e continuar</button>
+                <button className="secondary" disabled={busy || legendBidBlocked} onClick={()=>respondOverbid("manual")}>Continuar manualmente</button></>}
                 <button className="danger" disabled={busy} onClick={()=>respondOverbid("decline")}>Declinar da disputa</button>
               </div>
             </div> : lot.awaiting_response_from ? <div className="draw-note"><Gavel size={18}/><span>Aguardando o adversário decidir se continuará na disputa.</span></div> : null}
             {myProxy?.lot_id === lot.id ? <div className="draw-note"><ShieldCheck size={18}/><span>{myProxy.mode === "manual" ? "Modo manual ativo. Você controla seus lances." : "Modo automático ativo. Seu teto e incremento estão protegidos."}</span></div> : <div className="draw-note"><Gavel size={18}/><span>Escolha e ative seu modo de disputa para este jogador.</span></div>}
-            {myBalance > 0 && !(lot.is_legend && myLegendLimitReached) && myProxy?.lot_id === lot.id && myProxy.mode === "manual" && <div className="manual-bid-entry"><label>Seu lance manual (somente valor inteiro em R$)</label><input type="number" min={nextBid} step="1" value={manualBid} onChange={e=>setManualBid(e.target.value)}/><button className="primary" disabled={busy || !Number.isInteger(chosenBid) || chosenBid < nextBid || chosenBid > myBalance} onClick={bid}>Dar lance de {money(chosenBid)}</button><small>Próximo lance mínimo: {money(nextBid)}. Você pode ofertar um valor maior diretamente.</small></div>}
-            <div className="manual-bid-entry"><button className="danger" disabled={busy || lot.current_winner === participant?.id} onClick={pass}>{lot.current_winner && lot.current_winner !== participant?.id ? "Declinar e confirmar o arremate do adversário" : "Desistir deste jogador sem comprar"}</button>{lot.current_winner === participant?.id && <small>Você está com o maior lance. Depois de ofertar, aguarde o adversário cobrir ou desistir.</small>}{participant?.passed_lot_id === lot.id && !lot.current_winner && <small>Você já declinou. O jogador será descartado se o outro participante também desistir.</small>}</div>
-            <h3>Histórico de lances</h3><div className="bid-list">{bids.slice().reverse().map((b,i)=><div className="bid-row" key={b.id}><span>{participants.find(p=>p.id===b.participant_id)?.display_name || "Participante"}</span><b>{money(b.amount)}</b></div>)}{!bids.length && <small>Nenhum lance registrado.</small>}</div>
+            {myBalance > 0 && !legendBidBlocked && myProxy?.lot_id === lot.id && myProxy.mode === "manual" && <div className="manual-bid-entry"><label>Seu lance manual (somente valor inteiro em R$)</label><input type="number" min={nextBid} step="1" value={manualBid} onChange={e=>setManualBid(e.target.value)}/><button className="primary" disabled={busy || !Number.isInteger(chosenBid) || chosenBid < nextBid || chosenBid > myBalance} onClick={bid}>Dar lance de {money(chosenBid)}</button><small>Próximo lance mínimo: {money(nextBid)}. Você pode ofertar um valor maior diretamente.</small></div>}
+            {!positionBlockedForMe && <div className="manual-bid-entry"><button className="danger" disabled={busy || lot.current_winner === participant?.id} onClick={pass}>{lot.current_winner && lot.current_winner !== participant?.id ? "Declinar e confirmar o arremate do adversário" : "Desistir deste jogador sem comprar"}</button>{lot.current_winner === participant?.id && <small>Você está com o maior lance. Depois de ofertar, aguarde o adversário cobrir ou desistir.</small>}{participant?.passed_lot_id === lot.id && !lot.current_winner && <small>Você já declinou. O jogador será descartado se o outro participante também desistir.</small>}</div>}            <h3>Histórico de lances</h3><div className="bid-list">{bids.slice().reverse().map((b,i)=><div className="bid-row" key={b.id}><span>{participants.find(p=>p.id===b.participant_id)?.display_name || "Participante"}</span><b>{money(b.amount)}</b></div>)}{!bids.length && <small>Nenhum lance registrado.</small>}</div>
           </> : <div className="empty"><Trophy size={28}/><p>Quando o primeiro jogador for colocado em disputa, ele aparecerá aqui.</p></div>}
         </article>
-        <article className="panel draw-panel"><p className="eyebrow">{auctionPhaseLabel} • CONTROLE DO SORTEIO</p><h3>{completionReady ? "Completar elenco pendente" : "Próximo lote automático"}</h3><p>{completionReady ? "Os elencos precisam ser completados. O organizador poderá executar o preenchimento automático." : forcedLegendDrawerId ? (isMyDrawTurn ? "Você é o único participante que ainda pode contratar lendas. Você controla os próximos sorteios até completar 3/3." : `${drawTurnName} é o único participante que ainda pode contratar lendas e controla os próximos sorteios.`) : isMyDrawTurn ? "É sua vez! Você pode sortear o próximo atleta depois que a disputa atual for encerrada." : `A vez de sortear é de ${drawTurnName}. Depois, o sorteio passa para você.`}</p><div className="draw-note"><Trophy size={18}/><span>{rosterCounts.map(p => p.display_name + ": " + p.rosterCount + "/23 (" + p.legendCount + "/3 lendas)").join(" • ")}</span></div>{completionReady ? (isHost ? <button className="primary" disabled={busy} onClick={completeRostersRandomly}><Gavel size={17}/> Completar elencos aleatoriamente</button> : <small>Aguardando o organizador completar os elencos.</small>) : <button className="primary" disabled={busy || !isMyDrawTurn || participants.length < 2 || !!lot || allBudgetsExhausted || oneRosterComplete} onClick={openLot}><Gavel size={17}/> {isMyDrawTurn ? "Sortear próximo jogador" : `Aguardando ${drawTurnName}`}</button>}</article>
-        <MatchCenter supabase={supabase} roomId={profile.room_id} participant={participant} participants={participants} roster={roster} isHost={isHost} setMessage={setMessage} />
+        <article className="panel draw-panel"><p className="eyebrow">{auctionPhaseLabel} • CONTROLE DO SORTEIO</p><h3>{completionReady ? "Completar elenco pendente" : "Próximo lote automático"}</h3><p>{completionReady ? "Os elencos precisam ser completados. O organizador poderá executar o preenchimento automático." : forcedLegendDrawerId ? (isMyDrawTurn ? "Você é o único participante que ainda pode contratar lendas. Você controla os próximos sorteios até completar 3/3." : `${drawTurnName} é o único participante que ainda pode contratar lendas e controla os próximos sorteios.`) : isMyDrawTurn ? "É sua vez! Você pode sortear o próximo atleta depois que a disputa atual for encerrada." : `A vez de sortear é de ${drawTurnName}. Depois, o sorteio passa para você.`}</p><div className="draw-note"><Trophy size={18}/><span>{rosterCounts.map(p => p.display_name + ": " + p.rosterCount + "/23 (" + p.legendCount + "/3 lendas)").join(" • ")}</span></div>{completionReady ? (isHost ? <button className="primary" disabled={busy} onClick={completeRostersRandomly}><Gavel size={17}/> Completar elencos aleatoriamente</button> : <small>Aguardando o organizador completar os elencos.</small>) : <button className="primary" disabled={busy || !isMyDrawTurn || participants.length < 2 || !!lot || allBudgetsExhausted || legendsComplete || (legendsPhaseActive && bothLegendLimitsReached)} onClick={openLot}><Gavel size={17}/> {legendsPhaseActive ? (isMyDrawTurn ? "Sortear próxima lenda" : `Aguardando ${drawTurnName}`) : effectiveAuctionPhase === "players" ? (isMyDrawTurn ? "Sortear próximo jogador" : `Aguardando ${drawTurnName}`) : legendsComplete || bothLegendLimitsReached ? "Fase das lendas concluída" : isMyDrawTurn ? "Sortear próxima lenda" : `Aguardando ${drawTurnName}`}</button>}{randomModeReady && isHost && <button className="secondary" disabled={busy} onClick={createRandomRosters}><Shuffle size={17}/> Montar os dois elencos aleatoriamente (23 jogadores)</button>}</article>
+        <RosterMarket supabase={supabase} roomId={profile.room_id} participant={participant} participants={participants} roster={roster} lot={lot} busy={busy} setBusy={setBusy} setMessage={setMessage} onRefresh={()=>loadRoom(profile.room_id,profile.participant_id)} />
+        <MatchCenter supabase={supabase} roomId={profile.room_id} participant={participant} participants={participants} roster={activeRoster} isHost={isHost} setMessage={setMessage} />
       </div>
       <aside className="side-col">
-        <article className="panel"><p className="eyebrow">PARTICIPANTES</p>{participants.map(p=><div className="person" key={p.id}><ClubBadge wiki={p.club_wiki_title} name={p.club_name}/><div className="avatar">{p.display_name.slice(0,1).toUpperCase()}</div><div className="person-info"><b>{p.display_name}</b><small>{p.club_name||"Clube não selecionado"}</small><small>{p.is_host?"Organizador":"Participante"}</small><small>Saldo: {money(Math.max(0,Number(p.budget)-Number(p.spent)))}</small><small>Elenco: {rosterCounts.find(x=>x.id===p.id)?.rosterCount || 0}/23</small>{p.id===participant?.id && <div className="my-club-editor"><select value={clubDraft} onChange={e=>setClubDraft(e.target.value)}>{SORTED_CLUBS.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}</select><button className="secondary club-save" disabled={busy} onClick={saveMyClub}>Escolher meu clube</button></div>}</div><span className={`dot ${p.connected?"on":""}`}/></div>)}</article>
-        <article className="panel"><p className="eyebrow">SEU CAIXA</p><div className="cash"><Wallet/><div><small>Orçamento inicial</small><b>{money(participant?.budget)}</b></div></div><div className="finance-grid"><div><small>Total investido</small><b>{money(mySpent)}</b></div><div><small>Saldo disponível</small><b className="balance">{money(myBalance)}</b></div></div><small>Máximo privado atual: {money(myPrivate?.max_bid)}. Defina um valor diferente para cada jogador em disputa.</small></article>
+        <article className="panel"><p className="eyebrow">PARTICIPANTES</p>{participants.map(p=><div className="person" key={p.id}><ClubBadge wiki={p.club_wiki_title} name={p.club_name}/><div className="avatar">{p.display_name.slice(0,1).toUpperCase()}</div><div className="person-info"><b>{p.display_name}</b><small>{p.club_name||"Clube não selecionado"}</small><small>{p.is_host?"Organizador":"Participante"}</small><small>Saldo: {money(Math.max(0,Number(p.budget)-Number(p.spent)+Number(p.market_credit||0)))}</small><small>Elenco: {rosterCounts.find(x=>x.id===p.id)?.rosterCount || 0}/23</small>{p.id===participant?.id && <div className="my-club-fixed"><ClubBadge wiki={p.club_wiki_title} name={p.club_name} large/><span><small>Clube definido no início da sala</small><b>{p.club_name || "Clube não selecionado"}</b></span></div>}</div><span className={`dot ${p.connected?"on":""}`}/></div>)}</article>
+        <article className="panel"><p className="eyebrow">SEU CAIXA</p><div className="cash"><Wallet/><div><small>Orçamento base</small><b>{money(participant?.budget)}</b></div></div><div className="finance-grid"><div><small>Total investido</small><b>{money(mySpent)}</b></div><div><small>Saldo disponível</small><b className="balance">{money(myBalance)}</b></div><div><small>Crédito de mercado</small><b>{money(participant?.market_credit)}</b></div></div><small>Máximo privado atual: {money(myPrivate?.max_bid)}. Defina um valor diferente para cada jogador em disputa.</small></article>
+        <article className="panel room-mural"><div className="mural-heading"><div><p className="eyebrow">ACOMPANHAMENTO DA SALA</p><h3><Activity size={18}/> Mural da Sala</h3></div><span className="pill"><Radio size={13}/> Ao vivo</span></div><div className="mural-status"><div><small>Etapa atual</small><b>{auctionPhaseLabel}</b></div><div><small>Participantes</small><b>{participants.length}/2</b></div></div>{lot ? <div className="mural-current"><span className="mural-icon"><Gavel size={16}/></span><div><small>Em disputa agora</small><b>{lot.player_name}</b><span>{lot.position} • maior lance {money(lot.current_bid || lot.starting_bid)}</span></div></div> : <div className="mural-current"><span className="mural-icon"><Clock3 size={16}/></span><div><small>Leilão</small><b>Aguardando o próximo jogador</b><span>{isMyDrawTurn ? "É sua vez de sortear." : `Aguardando ${drawTurnName} sortear.`}</span></div></div>}<div className="mural-section-title"><TrendingUp size={15}/> Contratações recentes</div><div className="mural-feed">{activeRoster.slice(0,6).map((r,i)=>{const owner=participants.find(p=>p.id===r.participant_id);return <div className="mural-item" key={r.id||`${r.participant_id}-${r.player_name}-${i}`}><span className="mural-rank">{String(i+1).padStart(2,"0")}</span><div><b>{r.player_name}</b><small>{owner?.display_name || "Participante"} • {owner?.club_name || "Clube"}{r.is_legend ? " • Lenda" : ""}</small></div><strong>{money(r.winning_bid)}</strong></div>;})}{!activeRoster.length && <p className="mural-empty">As contratações aparecerão aqui conforme os jogadores forem adquiridos.</p>}</div><div className="mural-footer"><Users size={14}/><span>{rosterCounts.map(p=>`${p.display_name}: ${p.rosterCount}/23`).join(" • ")}</span></div></article>
         
       </aside>
     </section>
