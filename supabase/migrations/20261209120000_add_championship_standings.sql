@@ -79,6 +79,7 @@ head_to_head as (
     coalesce(sum(case when f.home_entry_id=t.entry_id
       then f.home_score else f.away_score end),0)::integer as h2h_goals_for
   from totals t
+  join public.championships c on c.id=t.championship_id
   join finished f
     on f.championship_id=t.championship_id
    and (f.home_entry_id=t.entry_id or f.away_entry_id=t.entry_id)
