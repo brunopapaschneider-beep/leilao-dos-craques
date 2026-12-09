@@ -54,7 +54,7 @@ const STARTER_NEEDS = [
  ["Zagueiro",2],
  ["Lateral-esquerdo",1],
  ["Volante",2],
- ["Meio-campo",1],
+ ["Meio-campo",2],
  ["Atacante",2]
 ];
 
