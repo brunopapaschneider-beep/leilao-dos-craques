@@ -192,7 +192,7 @@ export default function App() {
     if (!supabase) return;
     const [r, ps, l, rs] = await Promise.all([
       supabase.from("rooms").select("*").eq("id", roomId).single(),
-      supabase.from("participants").select("id,display_name,is_host,budget,spent,market_credit,connected,created_at,club_name,club_wiki_title,passed_lot_id").eq("room_id", roomId).order("created_at"),
+      supabase.from("participants").select("id,display_name,is_host,budget,spent,market_credit,connected,created_at,club_name,club_wiki_title,passed_lot_id").eq("room_id", roomId).order("created_at", {ascending:true}).order("id", {ascending:true}),
       supabase.from("auction_lots").select("*").eq("room_id", roomId).eq("status","open").maybeSingle(),
       supabase.from("roster").select("id,player_name,position,winning_bid,original_cost,roster_status,released_at,participant_id,rating,is_legend,player_id,image_url,created_at").eq("room_id", roomId).order("created_at", {ascending:false})
     ]);
