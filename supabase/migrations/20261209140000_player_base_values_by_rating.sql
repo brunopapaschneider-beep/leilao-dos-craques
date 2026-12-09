@@ -70,16 +70,20 @@ begin
     else
       new.base_value := public.player_base_value(new.rating);
     end if;
-  else
+    new.starting_bid := new.base_value;
+    new.current_bid := new.base_value;
+  elsif new.rating is not null then
     new.base_value := public.player_base_value(new.rating);
+    new.starting_bid := new.base_value;
+    new.current_bid := new.base_value;
+  else
+    -- Lotes manuais legados sem player_id/nota preservam o valor informado.
+    new.base_value := coalesce(new.starting_bid, 2.00);
+    new.current_bid := coalesce(new.current_bid, new.starting_bid, new.base_value);
   end if;
-
-  new.starting_bid := new.base_value;
-  new.current_bid := new.base_value;
   return new;
 end;
 $$;
-
 drop trigger if exists trg_apply_catalog_value_to_auction_lot on public.auction_lots;
 create trigger trg_apply_catalog_value_to_auction_lot
 before insert
