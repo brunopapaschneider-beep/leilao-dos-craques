@@ -20,7 +20,7 @@ const TACTICS = {
  contra:{label:"Contra-ataque",attack:1.07,defense:1.04},
  posse:{label:"Posse de bola",attack:1.04,defense:1.02}
 };
-const FORMATIONS=["4-4-2","4-3-3","3-5-2","4-2-3-1"];
+const FORMATIONS=["4-4-2"];
 const avg=xs=>xs.length?xs.reduce((n,p)=>n+Number(p.rating||75),0)/xs.length:75;
 const teamName=t=>t?.participant?.display_name||"Equipe";
 function getSeriesSummary(series,participants){
@@ -71,10 +71,27 @@ function hasValidSquadComposition(teamRoster){
 
 function hasValidStartingXi(starters){
  if(!Array.isArray(starters)||starters.length!==11)return false;
+ const ids=starters.map(p=>p?.id).filter(Boolean);
+ if(ids.length!==11||new Set(ids).size!==11)return false;
  const required={"Goleiro":1,"Lateral-direito":1,"Zagueiro":2,"Lateral-esquerdo":1,"Volante":2,"Meio-campo":2,"Atacante":2};
  return Object.entries(required).every(([position,count])=>
   starters.filter(p=>p.position===position).length>=count
  );
+}
+function sortMatchEvents(events=[]){
+ return events.map((event,index)=>({event,index}))
+  .sort((a,b)=>Number(a.event.minute||0)-Number(b.event.minute||0)||a.index-b.index)
+  .map(item=>item.event);
+}
+function sortMatchHistory(matches=[]){
+ return matches.map((match,index)=>({match,index}))
+  .sort((a,b)=>new Date(b.match.played_at||0)-new Date(a.match.played_at||0)||b.index-a.index)
+  .map(item=>item.match);
+}
+function getSubstitutionEvents(teams={}){
+ return Object.values(teams).flatMap(team=>(team.subLog||[]).map((event,index)=>({
+  ...event,participantName:team.participant?.display_name||"Participante",order:index
+ }))).sort((a,b)=>Number(a.minute||0)-Number(b.minute||0)||a.participantName.localeCompare(b.participantName)||a.order-b.order);
 }
 function makeLineup(teamRoster){
  const activeRoster=teamRoster.filter(p=>(p.roster_status||"active")==="active");
@@ -130,6 +147,16 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
  function changeMyTeam(patch){if(myTeam)setOutgoing({...editableTeam,...patch});}
  async function saveTeam(){
   if(!editableTeam||!current?.paused||current?.status!=="live")return;
+  if(!hasValidStartingXi(editableTeam.starters)){
+   return setMessage("A escalação deve manter 11 titulares no 4-4-2: 1 goleiro, 1 lateral-direito, 2 zagueiros, 1 lateral-esquerdo, 2 volantes, 2 meio-campistas e 2 atacantes.");
+  }
+  if(!Array.isArray(editableTeam.bench)||editableTeam.bench.length!==12){
+   return setMessage("O banco deve conter exatamente 12 jogadores.");
+  }
+  const allIds=[...editableTeam.starters,...editableTeam.bench].map(p=>p?.id).filter(Boolean);
+  if(allIds.length!==23||new Set(allIds).size!==23){
+   return setMessage("A equipe deve manter os 23 jogadores do elenco, sem duplicidade.");
+  }
   await callRpc("update_room_match_team",{p_team_id:participant.id,p_team:editableTeam},()=>setOutgoing(null));
  }
  function makeSub(){
@@ -164,14 +191,14 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
    <div className="lineup-preview-grid">{lineupPreviews.map(team=><section className="panel lineup-preview" key={team.participant.id}><p className="eyebrow">PRÉVIA DA ESCALAÇÃO • {team.participant.display_name}</p><b>11 titulares automáticos</b>{team.starters.map((p,i)=><div className="bid-row" key={p.id}><span>{String(i+1).padStart(2,"0")} • {p.player_name}<small>{p.position}</small></span><b>{p.rating||75}</b></div>)}<b>Banco • {team.bench.length} jogadores</b>{team.bench.map((p,i)=><div className="bid-row" key={p.id}><span>{String(i+1).padStart(2,"0")} • {p.player_name}<small>{p.position}</small></span><b>{p.rating||75}</b></div>)}</section>)}</div>
    {isHost&&!seriesActive?<button className="primary" disabled={busy} onClick={()=>startMatch(false)}><Play size={17}/>{history.length?"Iniciar revanche":"Sortear técnicos e iniciar"}</button>:!isHost?<div className="draw-note"><Clock3 size={17}/>{seriesActive?"Aguardando o organizador iniciar o próximo jogo da série.":"Aguardando o organizador iniciar o confronto."}</div>:null}
    {isHost&&!seriesActive&&<button className="secondary" disabled={busy} onClick={()=>startMatch(true)}><Trophy size={17}/>Iniciar melhor de 3</button>}
-   {current?.status==="finished"&&<div className="match-result"><p className="eyebrow">APITO FINAL</p><h2>{current.result?.home?.goals??0} × {current.result?.away?.goals??0}</h2><h3>{current.result?.winner==="Empate"?"Empate":current.result?.winner?"Vitória de "+current.result.winner:"Partida encerrada"}</h3>{Object.values(current.teams||{}).map(t=><p key={t.participant.id}>{teamName(t)} — Técnico: <b>{t.coach.name}</b></p>)}{series&&<p>{getSeriesSummary(series,participants)}</p>}{seriesActive&&isHost&&<button className="primary" disabled={busy} onClick={()=>startMatch(true)}><Trophy size={17}/>Iniciar jogo {series.game||2} da melhor de três</button>}{seriesActive&&!isHost&&<p className="draw-note">Aguardando Bruno iniciar o próximo jogo da melhor de três.</p>}</div>}
+   {current?.status==="finished"&&<div className="match-result"><p className="eyebrow">APITO FINAL</p><h2>{current.result?.home?.goals??0} × {current.result?.away?.goals??0}</h2><h3>{current.result?.winner==="Empate"?"Empate":current.result?.winner?"Vitória de "+current.result.winner:"Partida encerrada"}</h3>{Object.values(current.teams||{}).map(t=><p key={t.participant.id}>{teamName(t)} — Técnico: <b>{t.coach.name}</b></p>)}{series&&<p>{getSeriesSummary(series,participants)}</p>}{seriesActive&&isHost&&<button className="primary" disabled={busy} onClick={()=>startMatch(true)}><Trophy size={17}/>Iniciar jogo {series.game||2} da melhor de três</button>}{seriesActive&&!isHost&&<p className="draw-note">Aguardando o organizador iniciar o próximo jogo da melhor de três.</p>}</div>}
   </div>:<div className="match-live">
    <div className="match-scoreboard"><div><small>{teamName(current.teams[participants[0]?.id])}</small><strong>{score[participants[0]?.id]||0}</strong></div><div className="match-clock"><span>{current.minute}'</span><small>{current.minute===45?"INTERVALO":"PAUSA TÉCNICA"}</small></div><div><small>{teamName(current.teams[participants[1]?.id])}</small><strong>{score[participants[1]?.id]||0}</strong></div></div>
    <div className="coach-grid">{participants.map(p=>{const t=current.teams[p.id];return <div className="coach-card" key={p.id}><p className="eyebrow">{p.display_name}</p><b>{t?.coach?.name}</b><small>{t?.coach?.style}</small><small>Influência do técnico: até 15%</small></div>;})}</div>
    <div className="draw-note"><Clock3 size={17}/><span>{current.minute===45?"Intervalo: ajuste seu time para o segundo tempo.":"Pausa aos "+current.minute+" minutos. Faça suas alterações e salve antes de avançar."}</span></div>
    {editableTeam&&<div className="team-control panel">
     <p className="eyebrow">SEU COMANDO TÉCNICO</p>
-    <label>Esquema tático</label><select value={editableTeam.formation} onChange={e=>changeMyTeam({formation:e.target.value})}>{FORMATIONS.map(f=><option key={f}>{f}</option>)}</select>
+    <label>Esquema tático</label><div className="draw-note"><span>4-4-2 • Formação oficial desta partida</span></div>
     <label>Estratégia</label><select value={editableTeam.tactic} onChange={e=>changeMyTeam({tactic:e.target.value})}>{Object.entries(TACTICS).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select>
     <div className="sub-status"><b>Substituições: {editableTeam.substitutions}/5</b><span>Janelas: {editableTeam.subWindows}/3 (intervalo não conta)</span></div>
     <label>Substituição</label><div className="substitution-row">
@@ -184,11 +211,11 @@ export default function MatchCenter({supabase,roomId,participant,participants,ro
     <button className="primary" disabled={busy||!outgoing} onClick={saveTeam}>Salvar alterações do meu time</button>
     <small>As mudanças ficam privadas até serem salvas e passam a valer no próximo bloco.</small>
    </div>}
-   <div className="match-events"><b>Eventos da partida</b>{current.events?.length?current.events.map((e,i)=><div className="bid-row" key={i}><span>{e.minute}' • {e.player}<small>{e.team}</small></span><b>GOL</b></div>):<small>Nenhum gol até aqui.</small>}</div>
-   <div className="match-events"><b>Substituições realizadas</b>{Object.values(current.teams||{}).flatMap(t=>(t.subLog||[]).map((s,i)=><div className="bid-row" key={t.participant.id+"-"+i}><span>{s.minute}' • {s.in}<small>{t.participant.display_name} • sai {s.out}</small></span><b>SUB</b></div>)) .length?Object.values(current.teams||{}).flatMap(t=>(t.subLog||[]).map((s,i)=><div className="bid-row" key={t.participant.id+"-log-"+i}><span>{s.minute}' • {s.in}<small>{t.participant.display_name} • sai {s.out}</small></span><b>SUB</b></div>)):<small>Nenhuma substituição realizada.</small>}</div>
+   <div className="match-events"><b>Eventos da partida</b>{current.events?.length?sortMatchEvents(current.events).map((e,i)=><div className="bid-row" key={`${e.participant_id||e.team}-${e.minute}-${i}`}><span>{e.minute}' • {e.player}<small>{e.team}</small></span><b>GOL</b></div>):<small>Nenhum gol até aqui.</small>}</div>
+   <div className="match-events"><b>Substituições realizadas</b>{getSubstitutionEvents(current.teams).length?getSubstitutionEvents(current.teams).map((s,i)=><div className="bid-row" key={`${s.participantName}-${s.minute}-${i}`}><span>{s.minute}' • {s.in}<small>{s.participantName} • sai {s.out}</small></span><b>SUB</b></div>):<small>Nenhuma substituição realizada.</small>}</div>
    <div className="match-ready-row"><div className="draw-note"><Clock3 size={17}/><span>Você: <b>{myReady?'PRONTO':'aguardando'}</b> • Adversário: <b>{otherReady?'PRONTO':'aguardando'}</b></span></div><button className={myReady?'secondary':'primary'} disabled={busy||!!outgoing} onClick={toggleReady}>{myReady?'Cancelar PRONTO':'Estou PRONTO'}</button></div>
    {isHost?<button className="primary" disabled={busy||!!outgoing||!myReady||!otherReady} onClick={advance}><Play size={17}/>Avançar para {current.minute+15}'</button>:<div className="draw-note"><Clock3 size={17}/>Aguardando o organizador avançar depois que os dois confirmarem PRONTO.</div>}
   </div>}
-  {history.length>0&&<div className="match-history"><p className="eyebrow">HISTÓRICO DO CONFRONTO</p>{history.slice().reverse().map((h,i)=><div className="bid-row" key={h.match_id||i}><span>Partida • {new Date(h.played_at||Date.now()).toLocaleDateString("pt-BR")}</span><b>{h.home?.goals} × {h.away?.goals}</b></div>)}</div>}
+  {history.length>0&&<div className="match-history"><p className="eyebrow">HISTÓRICO DO CONFRONTO</p>{sortMatchHistory(history).map((h,i)=><div className="bid-row" key={h.match_id||i}><span>Partida • {new Date(h.played_at||0).toLocaleDateString("pt-BR")}</span><b>{h.home?.goals} × {h.away?.goals}</b></div>)}</div>}
  </article>;
 }
