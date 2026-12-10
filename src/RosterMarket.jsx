@@ -71,7 +71,7 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
   async function openReplacement(){
     if(!selectedReplacement)return setMessage("Selecione um jogador do catálogo.");
     if(lot)return setMessage("Finalize o lote atual antes de abrir uma reposição.");
-    const ok=await rpc("open_replacement_auction_lot",{p_player_id:selectedReplacement.id},"Lote de reposição aberto. A contratação será concluída pelo leilão normal.");
+    const ok=await rpc("open_replacement_auction_lot",{p_room_id:roomId,p_player_id:selectedReplacement.id},"Lote de reposição aberto. A contratação será concluída pelo leilão normal.");
     if(ok)setReplacementPlayer("");
   }
   const statusLabel={pending:"Pendente",accepted:"Concluida",rejected:"Recusada",cancelled:"Cancelada",completed:"Concluida"};
