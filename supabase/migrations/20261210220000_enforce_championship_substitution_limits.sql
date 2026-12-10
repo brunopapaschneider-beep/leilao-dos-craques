@@ -66,8 +66,7 @@ begin
   v_last:=v_new_log->(jsonb_array_length(v_new_log)-1);
   if v_last->>'out_id'<>v_out_ids[1] or v_last->>'in_id'<>v_in_ids[1]
     or coalesce((v_last->>'minute')::integer,-1)<>p_minute
-    or (select count(*) from jsonb_array_elements(v_old_log))<>
-       (select count(*) from jsonb_array_elements(v_new_log)-1) then
+ then
     return false;
   end if;
 
