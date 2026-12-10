@@ -380,7 +380,8 @@ export default function App() {
         p_lot_id: lot.id,
         p_max_bid: bidMode === "automatic" ? Number(limit) : null,
         p_increment: Number(increment),
-        p_mode: bidMode
+        p_mode: bidMode,
+        p_participant_id: participant.id
       });
 
       if (error) {
