@@ -48,6 +48,13 @@ export default function ChampionshipPortal({supabase,participant,setMessage}){
 
  useEffect(()=>{loadList();},[loadList]);
  useEffect(()=>{loadDetails();},[loadDetails]);
+ useEffect(()=>{
+  if(!selectedId)return;
+  const channel=supabase.channel("championship-portal-"+selectedId)
+   .on("postgres_changes",{event:"*",schema:"public",table:"championship_fixtures_v2",filter:"championship_id=eq."+selectedId},()=>{loadDetails();})
+   .subscribe();
+  return()=>{supabase.removeChannel(channel);};
+ },[supabase,selectedId,loadDetails]);
  const isOrganizer=!!authUserId&&championship?.created_by===authUserId;
  const entryById=useMemo(()=>Object.fromEntries(entries.map(e=>[e.id,e])),[entries]);
  const myEntry=entries.find(e=>e.participant_id===participant?.id);
