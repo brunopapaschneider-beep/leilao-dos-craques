@@ -232,7 +232,35 @@ export default function App() {
       }
     }
 
-    setRoom(r.data); setParticipants(ps.data || []); setLot(hydratedLot); setRoster(rs.data || []);
+    // Elencos antigos guardam uma cópia da foto no momento da contratação.
+    // Busca o cadastro mestre para refletir fotos adicionadas/corrigidas depois,
+    // sem alterar o histórico nem exigir uma migração nos registros do elenco.
+    const rosterRows = rs.data || [];
+    const rosterPlayerIds = [...new Set(rosterRows.map(player => player.player_id).filter(Boolean))];
+    let hydratedRoster = rosterRows;
+    if (rosterPlayerIds.length) {
+      const { data: catalogPhotos, error: rosterPhotoError } = await supabase
+        .from("player_catalog")
+        .select("id,image_url,image_source_url")
+        .in("id", rosterPlayerIds);
+
+      if (rosterPhotoError) {
+        console.error("Falha ao atualizar fotos do elenco pelo catálogo:", rosterPhotoError);
+      } else {
+        const photosByPlayerId = new Map((catalogPhotos || []).map(player => [player.id, player]));
+        hydratedRoster = rosterRows.map(player => {
+          const catalogPlayer = photosByPlayerId.get(player.player_id);
+          if (!catalogPlayer?.image_url) return player;
+          return {
+            ...player,
+            image_url: catalogPlayer.image_url,
+            image_source_url: catalogPlayer.image_source_url || player.image_source_url || null
+          };
+        });
+      }
+    }
+
+    setRoom(r.data); setParticipants(ps.data || []); setLot(hydratedLot); setRoster(hydratedRoster);
     if (l.data) {
       const {data: bs} = await supabase.from("bids").select("id,lot_id,participant_id,amount,created_at").eq("lot_id", l.data.id).order("amount");
       setBids(bs || []);
