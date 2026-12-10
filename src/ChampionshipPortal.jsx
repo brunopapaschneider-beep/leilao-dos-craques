@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Trophy, CalendarDays, RefreshCw, ShieldCheck, Copy, Plus, KeyRound } from "lucide-react";
+import { Trophy, CalendarDays, RefreshCw, ShieldCheck, Copy, Plus, KeyRound, Play } from "lucide-react";
+import ChampionshipFixtureMatchCenter from "./ChampionshipFixtureMatchCenter.jsx";
 
 const labels={registration:"Inscrições abertas",scheduled:"Calendário gerado",in_progress:"Em andamento",finished:"Encerrado",cancelled:"Cancelado",pending:"Pendente",ready:"Próximo jogo",live:"Ao vivo",completed:"Concluída"};
 
@@ -16,6 +17,9 @@ export default function ChampionshipPortal({supabase,participant,setMessage}){
  const [createdCode,setCreatedCode]=useState("");
  const [busy,setBusy]=useState(false);
  const [loading,setLoading]=useState(true);
+ const [openFixtureId,setOpenFixtureId]=useState("");
+ const [authUserId,setAuthUserId]=useState("");
+ useEffect(()=>{supabase.auth.getUser().then(({data})=>setAuthUserId(data.user?.id||""));},[supabase]);
 
  const loadList=useCallback(async()=>{
   const {data,error}=await supabase.from("championships_v2")
@@ -44,7 +48,7 @@ export default function ChampionshipPortal({supabase,participant,setMessage}){
 
  useEffect(()=>{loadList();},[loadList]);
  useEffect(()=>{loadDetails();},[loadDetails]);
- const isOrganizer=championship?.created_by===participant?.user_id;
+ const isOrganizer=!!authUserId&&championship?.created_by===authUserId;
  const entryById=useMemo(()=>Object.fromEntries(entries.map(e=>[e.id,e])),[entries]);
  const myEntry=entries.find(e=>e.participant_id===participant?.id);
 
@@ -73,6 +77,7 @@ export default function ChampionshipPortal({supabase,participant,setMessage}){
  }
  async function refresh(){setLoading(true);await loadList();await loadDetails();setLoading(false);}
 
+ if(openFixtureId)return <ChampionshipFixtureMatchCenter supabase={supabase} fixtureId={openFixtureId} participant={participant} isOrganizer={isOrganizer} setMessage={setMessage} onClose={()=>setOpenFixtureId("")} onChanged={async()=>{await loadDetails();}} />;
  return <section className="panel championship-panel">
   <div className="championship-heading">
    <div><p className="eyebrow">LIGA MULTIPLAYER • CLUBES DE SALAS DIFERENTES</p><h2><Trophy size={21}/> Central de Campeonatos</h2></div>
@@ -133,7 +138,7 @@ export default function ChampionshipPortal({supabase,participant,setMessage}){
      })}
     </div>)}
    </div>
-   <p className="pitch-footnote">As inscrições e os resultados são independentes das salas de leilão. A abertura do campo por confronto será integrada em seguida.</p>
+   <p className="pitch-footnote">As partidas do campeonato usam estado próprio por confronto, sem alterar o campo da sala de leilão.</p>
   </>}
  </section>;
 }
