@@ -1,9 +1,20 @@
 import React,{useCallback,useEffect,useMemo,useState} from "react";
 import {ArrowLeft,Play,Trophy,Clock3,RefreshCw} from "lucide-react";
 const NEEDS=[["Goleiro",1],["Lateral-direito",1],["Zagueiro",2],["Lateral-esquerdo",1],["Volante",2],["Meio-campo",2],["Atacante",2]];
-const COACHES=["Telê Santana","Mário Zagallo","Tite","Vanderlei Luxemburgo","Muricy Ramalho","Cuca","Dorival Júnior","Renato Gaúcho","Abel Braga"];
+const COACHES = [
+ {name:"Telê Santana",style:"Jogo ofensivo",attack:1.10,defense:.94,control:1.02},
+ {name:"Mário Zagallo",style:"Equilíbrio e competitividade",attack:1.03,defense:1.04,control:1.04},
+ {name:"Luiz Felipe Scolari",style:"Força e jogo direto",attack:1.02,defense:1.08,control:1.00},
+ {name:"Tite",style:"Organização e pressão",attack:1.02,defense:1.07,control:1.06},
+ {name:"Vanderlei Luxemburgo",style:"Técnica e criatividade",attack:1.08,defense:.97,control:1.05},
+ {name:"Muricy Ramalho",style:"Compactação defensiva",attack:.97,defense:1.10,control:1.02},
+ {name:"Cuca",style:"Intensidade e variação",attack:1.06,defense:1.01,control:1.04},
+ {name:"Dorival Júnior",style:"Equilíbrio tático",attack:1.04,defense:1.03,control:1.05},
+ {name:"Renato Gaúcho",style:"Liberdade ofensiva",attack:1.09,defense:.95,control:1.00},
+ {name:"Abel Braga",style:"Organização e experiência",attack:1.00,defense:1.08,control:1.03}
+];
 const TACTICS={equilibrado:"Equilibrado",ofensivo:"Ofensivo",defensivo:"Defensivo",contra:"Contra-ataque",posse:"Posse de bola"};
-function makeTeam(t){const roster=t.roster||[],used=new Set(),starters=[];NEEDS.forEach(([pos,n])=>roster.filter(p=>p.position===pos&&!used.has(p.id)).sort((a,b)=>(b.rating||75)-(a.rating||75)).slice(0,n).forEach(p=>{used.add(p.id);starters.push({...p,fatigue:0});}));const bench=roster.filter(p=>!used.has(p.id)).sort((a,b)=>(b.rating||75)-(a.rating||75));return {participant:{id:t.participant_id,display_name:t.club_name||t.display_name},starters,bench,coach:{name:COACHES[Math.floor(Math.random()*COACHES.length)]},tactic:"equilibrado",formation:"4-4-2",substitutions:0,subWindows:0,lastSubMinute:null,subLog:[]};}
+function makeTeam(t){const roster=t.roster||[],used=new Set(),starters=[];NEEDS.forEach(([pos,n])=>roster.filter(p=>p.position===pos&&!used.has(p.id)).sort((a,b)=>(b.rating||75)-(a.rating||75)).slice(0,n).forEach(p=>{used.add(p.id);starters.push({...p,fatigue:0});}));const bench=roster.filter(p=>!used.has(p.id)).sort((a,b)=>(b.rating||75)-(a.rating||75));return {participant:{id:t.participant_id,display_name:t.club_name||t.display_name},starters,bench,coach:COACHES[Math.floor(Math.random()*COACHES.length)],tactic:"equilibrado",formation:"4-4-2",substitutions:0,subWindows:0,lastSubMinute:null,subLog:[]};}
 function valid(t){const all=[...(t?.starters||[]),...(t?.bench||[])];return t?.starters?.length===11&&t?.bench?.length===12&&all.length===23&&new Set(all.map(p=>p.id)).size===23&&NEEDS.every(([pos,n])=>t.starters.filter(p=>p.position===pos).length>=n);}
 export default function ChampionshipFixtureMatchCenter({supabase,fixtureId,participant,isOrganizer,onClose,setMessage,onChanged}){
  const [ctx,setCtx]=useState(null),[busy,setBusy]=useState(false),[draft,setDraft]=useState(null),[outId,setOutId]=useState(""),[inId,setInId]=useState("");
