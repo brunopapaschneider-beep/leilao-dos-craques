@@ -236,7 +236,7 @@ export default function App() {
       const {data: bs} = await supabase.from("bids").select("id,lot_id,participant_id,amount,created_at").eq("lot_id", l.data.id).order("amount");
       setBids(bs || []);
     } else setBids([]);
-    const {data: priv} = await supabase.rpc("get_my_private_limit");
+    const {data: priv} = await supabase.rpc("get_my_private_limit", {p_participant_id: participantId});
     setMyPrivate(priv == null ? null : {max_bid:Number(priv)});
     if (l.data) {
       const {data: proxy, error: proxyError} = await supabase
@@ -441,7 +441,7 @@ export default function App() {
     if (myProxy?.mode !== "manual" || myProxy?.lot_id !== lot?.id) return setMessage("Ative o modo manual neste jogador antes de ofertar.");
     if (!Number.isInteger(chosenBid) || chosenBid < nextBid) return setMessage(`Informe um lance inteiro a partir de ${money(nextBid)}.`);
     if (chosenBid > myBalance) return setMessage("Saldo insuficiente para esse lance.");
-    await runRpc("place_auction_bid", {p_amount:chosenBid});
+    await runRpc("place_auction_bid", {p_participant_id:participant.id,p_amount:chosenBid});
   }
 
   async function pass() {
