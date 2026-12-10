@@ -180,9 +180,13 @@ begin
        set match_state=v_next_state,match_history=v_history,match_series=v_series,
            status='finished',
            home_score=case when v_series is null then (v_score->>v_left_id)::integer
-             else coalesce((v_series->'wins'->>v_left_id)::integer,0) end,
+             else coalesce((select sum((h.item->'home'->>'goals')::integer)
+               from jsonb_array_elements(v_history) h(item)
+               where h.item->>'series_id'=v_series->>'id'),0) end,
            away_score=case when v_series is null then (v_score->>v_right_id)::integer
-             else coalesce((v_series->'wins'->>v_right_id)::integer,0) end,
+             else coalesce((select sum((h.item->'away'->>'goals')::integer)
+               from jsonb_array_elements(v_history) h(item)
+               where h.item->>'series_id'=v_series->>'id'),0) end,
            finished_at=now()
        where id=v_fixture.id;
     end if;
