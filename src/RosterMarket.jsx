@@ -18,8 +18,9 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
   const myHistory=offers.filter(o=>o.seller_id===participant?.id||o.buyer_id===participant?.id);
   const available=Number(participant?.budget||0)-Number(participant?.spent||0)+Number(participant?.market_credit||0);
   const selected= myRoster.find(r=>r.id===salePlayer);
-  const activeNames=new Set(activeRoster.filter(r=>r.room_id===roomId).map(r=>(r.player_name||"").trim().toLocaleLowerCase("pt-BR")));
-  const eligibleCatalog=useMemo(()=>catalog.filter(p=>!activeNames.has((p.player_name||"").trim().toLocaleLowerCase("pt-BR"))),[catalog,roster,roomId]);
+  const eligibleCatalog=useMemo(()=>catalog.filter(p=>!activeRoster.some(r=>
+    (r.player_name||"").trim().toLocaleLowerCase("pt-BR") === (p.player_name||"").trim().toLocaleLowerCase("pt-BR")
+  )),[catalog,activeRoster]);
   const selectedReplacement=eligibleCatalog.find(p=>p.id===replacementPlayer);
 
   async function loadMarket(){
