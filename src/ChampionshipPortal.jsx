@@ -134,6 +134,7 @@ export default function ChampionshipPortal({supabase,participant,setMessage}){
        <b>{f.status==="finished"?`${f.home_score} × ${f.away_score}`:"×"}</b>
        <span>{away?.club_name_snapshot||away?.display_name_snapshot||"Clube"}</span>
        <small>{labels[f.status]||f.status}</small>
+       <button className="secondary" onClick={()=>setOpenFixtureId(f.id)} disabled={!isOrganizer&&![f.home_entry_id,f.away_entry_id].includes(myEntry?.id)}><Play size={14}/> Abrir confronto</button>
       </div>;
      })}
     </div>)}
