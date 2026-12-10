@@ -239,3 +239,36 @@ button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:12
 .mural-empty{font-size:12px;color:#91a8bb;margin:0;padding:12px 0}
 .mural-footer{display:flex;align-items:flex-start;gap:7px;padding-top:9px;border-top:1px solid #294861;color:#91a8bb;font-size:10px;line-height:1.5}
 .mural-footer svg{flex:0 0 auto;color:#d8ae59}
+
+
+/* Central do campeonato multiplayer */
+.championship-panel{display:grid;gap:15px}
+.championship-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.championship-heading h2{display:flex;align-items:center;gap:9px;margin:0;font:700 27px 'Barlow Condensed',sans-serif}
+.championship-heading h2 svg,.championship-section h3 svg{color:#e1b85f}
+.championship-create{display:grid;gap:9px;max-width:520px}
+.championship-create label{font-size:12px;color:#b9c9d5}
+.championship-create input{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #38536a;border-radius:9px;background:#0a1c2c;color:#f2f6f9}
+.championship-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.championship-summary>div{display:grid;gap:4px;padding:10px 12px;border:1px solid #294861;border-radius:10px;background:#0a1c2c}
+.championship-summary small{font-size:9px;color:#91a8bb;text-transform:uppercase;letter-spacing:.6px}
+.championship-summary b{font-size:13px;color:#f0cf83}
+.championship-actions{display:flex;gap:9px;flex-wrap:wrap}
+.championship-section{display:grid;gap:10px;margin-top:4px}
+.championship-section h3{display:flex;align-items:center;gap:8px;margin:0;font:700 21px 'Barlow Condensed',sans-serif}
+.championship-table-wrap{overflow-x:auto}
+.championship-table{width:100%;border-collapse:collapse;min-width:590px;font-size:11px}
+.championship-table th,.championship-table td{padding:9px 7px;text-align:center;border-bottom:1px solid #294257;white-space:nowrap}
+.championship-table th{color:#9fb3c3;font-size:9px;letter-spacing:.5px}
+.championship-table td{color:#e4edf3}
+.championship-table td:nth-child(2),.championship-table th:nth-child(2){text-align:left}
+.championship-table td:last-child{color:#f0cf83}
+.championship-round{display:grid;gap:7px;padding:12px;border:1px solid #294861;border-radius:11px;background:#0a1c2c}
+.championship-round h4{display:flex;justify-content:space-between;gap:10px;margin:0 0 3px;color:#e8c477;font-size:12px}
+.championship-round h4 span,.championship-fixture small{color:#91a8bb;font-size:10px;font-weight:500}
+.championship-fixture{display:grid;grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr) 70px;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #20394e;font-size:11px}
+.championship-fixture span:first-child{text-align:right}
+.championship-fixture span{overflow-wrap:anywhere;color:#e7eef4}
+.championship-fixture b{text-align:center;color:#f0c66d;font-size:14px}
+.championship-fixture small{text-align:right}
+@media(max-width:600px){.championship-fixture{grid-template-columns:minmax(0,1fr) 38px minmax(0,1fr);row-gap:4px}.championship-fixture small{grid-column:1/-1;text-align:center}}
