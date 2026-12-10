@@ -52,10 +52,18 @@ const SORTED_CLUBS = [...CLUBS].sort((a,b) => a.name.localeCompare(b.name, "pt-B
 
 const POSITION_QUOTAS = {"Goleiro":2,"Lateral-direito":2,"Zagueiro":4,"Lateral-esquerdo":2,"Volante":2,"Meio-campo":3,"Atacante":3};
 const STARTER_SQUAD_SIZE = Object.values(POSITION_QUOTAS).reduce((sum,n)=>sum+n,0);
+function PlayerPortrait({player}) {
+ const [failed,setFailed]=useState(false);
+ useEffect(()=>{setFailed(false);},[player.image_url]);
+ return player.image_url && !failed
+  ? <img src={player.image_url} alt={player.player_name || ""} loading="lazy" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>
+  : <span className="pitch-initial">{player.player_name?.slice(0,1)}</span>;
+}
+
 function RosterPitch({players}) {
  const groups=[{label:"ATAQUE",positions:["Atacante"]},{label:"MEIO-CAMPO",positions:["Volante","Meio-campo"]},{label:"DEFESA",positions:["Lateral-esquerdo","Zagueiro","Lateral-direito"]},{label:"GOLEIROS",positions:["Goleiro"]}];
  const short={"Lateral-direito":"LD","Lateral-esquerdo":"LE","Meio-campo":"MEI","Volante":"VOL","Atacante":"ATA","Zagueiro":"ZAG","Goleiro":"GOL"};
- return <section className="pitch-panel"><div className="pitch-heading"><div><p className="eyebrow">VISÃO TÁTICA</p><h3>Elenco por posição</h3></div><b>{players.length}/23</b></div><div className="football-pitch"><div className="pitch-line pitch-halfway"/><div className="pitch-circle"/>{groups.map(group=><div className="pitch-row" key={group.label}>{group.positions.flatMap(position=>players.filter(p=>p.position===position).sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).map(p=><div className="pitch-player" key={p.id||p.player_name}>{p.image_url?<img src={p.image_url} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>:<span className="pitch-initial">{p.player_name?.slice(0,1)}</span>}<small>{p.player_name}</small><em>{short[position]}</em></div>))}</div>)}</div><div className="position-progress">{Object.entries(POSITION_QUOTAS).map(([position,quota])=>{const count=players.filter(p=>p.position===position).length,done=count>=quota;return <div className="position-progress-row" key={position}><span>{position}</span><div className="position-progress-track"><i style={{width:Math.min(100,count/quota*100)+"%"}}/></div><b className={done?"complete":""}>{count}/{quota}</b></div>;})}</div><p className="pitch-footnote">As 18 vagas posicionais formam a composição principal. As cinco vagas restantes serão completadas na etapa de preenchimento final.</p></section>;
+ return <section className="pitch-panel"><div className="pitch-heading"><div><p className="eyebrow">VISÃO TÁTICA</p><h3>Elenco por posição</h3></div><b>{players.length}/23</b></div><div className="football-pitch"><div className="pitch-line pitch-halfway"/><div className="pitch-circle"/>{groups.map(group=><div className="pitch-row" key={group.label}>{group.positions.flatMap(position=>players.filter(p=>p.position===position).sort((a,b)=>Number(b.rating||75)-Number(a.rating||75)).map(p=><div className="pitch-player" key={p.id||p.player_name}><PlayerPortrait player={p}/><small>{p.player_name}</small><em>{short[position]}</em></div>))}</div>)}</div><div className="position-progress">{Object.entries(POSITION_QUOTAS).map(([position,quota])=>{const count=players.filter(p=>p.position===position).length,done=count>=quota;return <div className="position-progress-row" key={position}><span>{position}</span><div className="position-progress-track"><i style={{width:Math.min(100,count/quota*100)+"%"}}/></div><b className={done?"complete":""}>{count}/{quota}</b></div>;})}</div><p className="pitch-footnote">As 18 vagas posicionais formam a composição principal. As cinco vagas restantes serão completadas na etapa de preenchimento final.</p></section>;
 }
 
 
