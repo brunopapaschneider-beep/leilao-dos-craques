@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/gestao-elenco-mercado
   push:
     branches:
       - feature/gestao-elenco-mercado
