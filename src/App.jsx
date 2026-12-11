@@ -457,8 +457,8 @@ export default function App() {
     if (action === "automatic" && (!Number.isInteger(newMax) || newMax <= Number(lot.current_bid) || newMax > myBalance)) {
       return setMessage(`Informe um novo máximo inteiro, acima de ${money(lot.current_bid)} e dentro do seu saldo.`);
     }
-    setBusy(true); setMessage("");
     if (!participant?.id) return setMessage("Participante não identificado nesta sala.");
+    setBusy(true); setMessage("");
     const {data,error} = await supabase.rpc("respond_to_overbid", {
       p_action: action,
       p_new_max: action === "automatic" ? newMax : null,
