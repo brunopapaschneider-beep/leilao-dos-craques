@@ -339,14 +339,19 @@ export default function App() {
     const selected = CLUBS.find(c=>c.name===clubName);
     if (!selected) return setMessage("Escolha seu clube ou a Seleção Brasileira.");
     setBusy(true); setMessage("");
-    const {data,error} = await supabase.rpc("create_auction_room",{p_name:name.trim(),p_budget:Number(budget),p_increment:1,p_player_limit:Number(limit)});
-    if(error){setBusy(false);return setMessage(errText(error));}
-    const {error:clubError}=await supabase.rpc("set_my_club_for_participant",{p_participant_id:data.participant_id,p_club_name:selected.name,p_club_wiki_title:selected.wiki});
-    setBusy(false);
-    if(clubError)return setMessage("Sala criada, mas não foi possível salvar o clube: "+errText(clubError));
-    const p={room_id:data.room_id,participant_id:data.participant_id,display_name:name.trim()};
-    localStorage.setItem("ldc_profile",JSON.stringify(p));setProfile(p);setRoomCode(data.room_code);
-    await loadRoom(data.room_id,data.participant_id);
+    try {
+      const {data,error} = await supabase.rpc("create_auction_room",{p_name:name.trim(),p_budget:Number(budget),p_increment:1,p_player_limit:Number(limit)});
+      if(error) return setMessage(errText(error));
+      const {error:clubError}=await supabase.rpc("set_my_club_for_participant",{p_participant_id:data.participant_id,p_club_name:selected.name,p_club_wiki_title:selected.wiki});
+      if(clubError)return setMessage("Sala criada, mas não foi possível salvar o clube: "+errText(clubError));
+      const p={room_id:data.room_id,participant_id:data.participant_id,display_name:name.trim()};
+      localStorage.setItem("ldc_profile",JSON.stringify(p));setProfile(p);setRoomCode(data.room_code);
+      await loadRoom(data.room_id,data.participant_id);
+    } catch(e) {
+      setMessage(errText(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function joinRoom() {
@@ -354,14 +359,19 @@ export default function App() {
     const selected=CLUBS.find(c=>c.name===clubName);
     if(!selected)return setMessage("Escolha seu clube ou a Seleção Brasileira.");
     setBusy(true);setMessage("");
-    const {data,error}=await supabase.rpc("join_auction_room",{p_code:roomCode.trim().toUpperCase(),p_name:name.trim(),p_budget:Number(budget),p_limit:Number(limit)});
-    if(error){setBusy(false);return setMessage(errText(error));}
-    const {error:clubError}=await supabase.rpc("set_my_club_for_participant",{p_participant_id:data.participant_id,p_club_name:selected.name,p_club_wiki_title:selected.wiki});
-    setBusy(false);
-    if(clubError)return setMessage("Entrada realizada, mas não foi possível salvar o clube: "+errText(clubError));
-    const p={room_id:data.room_id,participant_id:data.participant_id,display_name:name.trim()};
-    localStorage.setItem("ldc_profile",JSON.stringify(p));setProfile(p);
-    await loadRoom(data.room_id,data.participant_id);
+    try {
+      const {data,error}=await supabase.rpc("join_auction_room",{p_code:roomCode.trim().toUpperCase(),p_name:name.trim(),p_budget:Number(budget),p_limit:Number(limit)});
+      if(error)return setMessage(errText(error));
+      const {error:clubError}=await supabase.rpc("set_my_club_for_participant",{p_participant_id:data.participant_id,p_club_name:selected.name,p_club_wiki_title:selected.wiki});
+      if(clubError)return setMessage("Entrada realizada, mas não foi possível salvar o clube: "+errText(clubError));
+      const p={room_id:data.room_id,participant_id:data.participant_id,display_name:name.trim()};
+      localStorage.setItem("ldc_profile",JSON.stringify(p));setProfile(p);
+      await loadRoom(data.room_id,data.participant_id);
+    } catch(e) {
+      setMessage(errText(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function saveMyClub() {
