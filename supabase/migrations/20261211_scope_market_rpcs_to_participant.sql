@@ -72,6 +72,7 @@ declare
   v_budget_used numeric(12,2);
   v_balance numeric(12,2);
   v_legend_count integer;
+  v_superstar_count integer;
   v_roster_count integer;
   v_required_position integer;
 begin
@@ -166,6 +167,13 @@ begin
     where room_id=p_room_id and participant_id=p_participant_id
       and roster_status='active' and is_legend;
     if v_legend_count>=3 then raise exception 'O limite de tres lendas ja foi atingido.'; end if;
+  end if;
+
+  if coalesce(v_roster.is_superstar,false) then
+    select count(*) into v_superstar_count from public.roster
+    where room_id=p_room_id and participant_id=p_participant_id
+      and roster_status='active' and is_superstar;
+    if v_superstar_count>=3 then raise exception 'O limite de tres superestrelas ja foi atingido.'; end if;
   end if;
 
   v_balance:=v_buyer.budget-v_buyer.spent+v_buyer.market_credit;
