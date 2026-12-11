@@ -236,7 +236,7 @@ export default function App() {
       const {data: bs} = await supabase.from("bids").select("id,lot_id,participant_id,amount,created_at").eq("lot_id", l.data.id).order("amount");
       setBids(bs || []);
     } else setBids([]);
-    const {data: priv} = await supabase.rpc("get_my_private_limit");
+    const {data: priv} = await supabase.rpc("get_my_private_limit", {p_participant_id: participantId});
     setMyPrivate(priv == null ? null : {max_bid:Number(priv)});
     if (l.data) {
       const {data: proxy, error: proxyError} = await supabase
@@ -318,11 +318,20 @@ export default function App() {
 
   async function runRpc(fn, args, onDone) {
     setBusy(true); setMessage("");
-    const {data, error} = await supabase.rpc(fn, args);
-    setBusy(false);
-    if (error) setMessage(errText(error));
-    else { if (onDone) onDone(data); if (profile) loadRoom(profile.room_id, profile.participant_id); }
-    return {data, error};
+    try {
+      const {data, error} = await supabase.rpc(fn, args);
+      if (error) setMessage(errText(error));
+      else {
+        if (onDone) onDone(data);
+        if (profile) await loadRoom(profile.room_id, profile.participant_id);
+      }
+      return {data, error};
+    } catch (error) {
+      setMessage(errText(error));
+      return {data: null, error};
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function createRoom() {
@@ -330,14 +339,19 @@ export default function App() {
     const selected = CLUBS.find(c=>c.name===clubName);
     if (!selected) return setMessage("Escolha seu clube ou a Seleção Brasileira.");
     setBusy(true); setMessage("");
-    const {data,error} = await supabase.rpc("create_auction_room",{p_name:name.trim(),p_budget:Number(budget),p_increment:1,p_player_limit:Number(limit)});
-    if(error){setBusy(false);return setMessage(errText(error));}
-    const {error:clubError}=await supabase.rpc("set_my_club",{p_club_name:selected.name,p_club_wiki_title:selected.wiki});
-    setBusy(false);
-    if(clubError)return setMessage("Sala criada, mas não foi possível salvar o clube: "+errText(clubError));
-    const p={room_id:data.room_id,participant_id:data.participant_id,display_name:name.trim()};
-    localStorage.setItem("ldc_profile",JSON.stringify(p));setProfile(p);setRoomCode(data.room_code);
-    await loadRoom(data.room_id,data.participant_id);
+    try {
+      const {data,error} = await supabase.rpc("create_auction_room",{p_name:name.trim(),p_budget:Number(budget),p_increment:1,p_player_limit:Number(limit)});
+      if(error) return setMessage(errText(error));
+      const {error:clubError}=await supabase.rpc("set_my_club_for_participant",{p_participant_id:data.participant_id,p_club_name:selected.name,p_club_wiki_title:selected.wiki});
+      if(clubError)return setMessage("Sala criada, mas não foi possível salvar o clube: "+errText(clubError));
+      const p={room_id:data.room_id,participant_id:data.participant_id,display_name:name.trim()};
+      localStorage.setItem("ldc_profile",JSON.stringify(p));setProfile(p);setRoomCode(data.room_code);
+      await loadRoom(data.room_id,data.participant_id);
+    } catch(e) {
+      setMessage(errText(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function joinRoom() {
@@ -345,14 +359,19 @@ export default function App() {
     const selected=CLUBS.find(c=>c.name===clubName);
     if(!selected)return setMessage("Escolha seu clube ou a Seleção Brasileira.");
     setBusy(true);setMessage("");
-    const {data,error}=await supabase.rpc("join_auction_room",{p_code:roomCode.trim().toUpperCase(),p_name:name.trim(),p_budget:Number(budget),p_limit:Number(limit)});
-    if(error){setBusy(false);return setMessage(errText(error));}
-    const {error:clubError}=await supabase.rpc("set_my_club",{p_club_name:selected.name,p_club_wiki_title:selected.wiki});
-    setBusy(false);
-    if(clubError)return setMessage("Entrada realizada, mas não foi possível salvar o clube: "+errText(clubError));
-    const p={room_id:data.room_id,participant_id:data.participant_id,display_name:name.trim()};
-    localStorage.setItem("ldc_profile",JSON.stringify(p));setProfile(p);
-    await loadRoom(data.room_id,data.participant_id);
+    try {
+      const {data,error}=await supabase.rpc("join_auction_room",{p_code:roomCode.trim().toUpperCase(),p_name:name.trim(),p_budget:Number(budget),p_limit:Number(limit)});
+      if(error)return setMessage(errText(error));
+      const {error:clubError}=await supabase.rpc("set_my_club_for_participant",{p_participant_id:data.participant_id,p_club_name:selected.name,p_club_wiki_title:selected.wiki});
+      if(clubError)return setMessage("Entrada realizada, mas não foi possível salvar o clube: "+errText(clubError));
+      const p={room_id:data.room_id,participant_id:data.participant_id,display_name:name.trim()};
+      localStorage.setItem("ldc_profile",JSON.stringify(p));setProfile(p);
+      await loadRoom(data.room_id,data.participant_id);
+    } catch(e) {
+      setMessage(errText(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function saveMyClub() {
@@ -380,7 +399,8 @@ export default function App() {
         p_lot_id: lot.id,
         p_max_bid: bidMode === "automatic" ? Number(limit) : null,
         p_increment: Number(increment),
-        p_mode: bidMode
+        p_mode: bidMode,
+        p_participant_id: participant.id
       });
 
       if (error) {
@@ -441,7 +461,7 @@ export default function App() {
     if (myProxy?.mode !== "manual" || myProxy?.lot_id !== lot?.id) return setMessage("Ative o modo manual neste jogador antes de ofertar.");
     if (!Number.isInteger(chosenBid) || chosenBid < nextBid) return setMessage(`Informe um lance inteiro a partir de ${money(nextBid)}.`);
     if (chosenBid > myBalance) return setMessage("Saldo insuficiente para esse lance.");
-    await runRpc("place_auction_bid", {p_amount:chosenBid});
+    await runRpc("place_auction_bid", {p_participant_id:participant.id,p_amount:chosenBid});
   }
 
   async function pass() {
@@ -456,13 +476,20 @@ export default function App() {
     if (action === "automatic" && (!Number.isInteger(newMax) || newMax <= Number(lot.current_bid) || newMax > myBalance)) {
       return setMessage(`Informe um novo máximo inteiro, acima de ${money(lot.current_bid)} e dentro do seu saldo.`);
     }
-    setBusy(true); setMessage("");
     if (!participant?.id) return setMessage("Participante não identificado nesta sala.");
-    const {data,error} = await supabase.rpc("respond_to_overbid", {
-      p_action: action,
-      p_new_max: action === "automatic" ? newMax : null,
-      p_participant_id: participant.id
-    });
+    setBusy(true); setMessage("");
+    let data, error;
+    try {
+      ({data,error} = await supabase.rpc("respond_to_overbid", {
+        p_action: action,
+        p_new_max: action === "automatic" ? newMax : null,
+        p_participant_id: participant.id
+      }));
+    } catch (requestError) {
+      setMessage(auctionErrorText(requestError, lot?.position));
+      setBusy(false);
+      return;
+    }
     setBusy(false);
     if (error) return setMessage(auctionErrorText(error, lot?.position));
     if (action === "decline") setMessage("Você declinou da disputa. O jogador foi arrematado pelo maior lance atual.");
