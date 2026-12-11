@@ -30,14 +30,20 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
   }
   async function loadCatalog(){
     setCatalogLoading(true);
-    const {data,error}=await supabase.from("player_catalog")
-      .select("id,player_name,position,nationality,rating,image_url,last_club,is_legend")
-      .eq("active",true).ilike("nationality","Brasil")
-      .order("player_name",{ascending:true});
-    setCatalogLoading(false);
-    if(error){setMessage("Não foi possível carregar o catálogo para reposição: "+error.message);return false;}
-    setCatalog(data||[]);
-    return true;
+    try {
+      const {data,error}=await supabase.from("player_catalog")
+        .select("id,player_name,position,nationality,rating,image_url,last_club,is_legend")
+        .eq("active",true).ilike("nationality","Brasil")
+        .order("player_name",{ascending:true});
+      if(error){setMessage("Não foi possível carregar o catálogo para reposição: "+error.message);return false;}
+      setCatalog(data||[]);
+      return true;
+    } catch(e) {
+      setMessage("Não foi possível carregar o catálogo para reposição: "+(e?.message || "falha de conexão."));
+      return false;
+    } finally {
+      setCatalogLoading(false);
+    }
   }
   useEffect(()=>{loadMarket();const ch=supabase.channel("market-"+roomId).on("postgres_changes",{event:"*",schema:"public",table:"player_transactions",filter:"room_id=eq."+roomId},loadMarket).subscribe();return()=>{supabase.removeChannel(ch);};},[roomId]);
   useEffect(()=>{loadCatalog();},[roomId]);
