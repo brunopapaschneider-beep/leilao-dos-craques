@@ -116,6 +116,20 @@ begin
   for update;
   if not found then raise exception 'O jogador nao esta mais disponivel para venda.'; end if;
 
+  -- A venda nao pode desmontar a composicao minima do elenco vendedor.
+  -- Reservas podem ser negociadas; jogadores necessarios as quotas do 4-4-2, nao.
+  v_required_position:=case v_roster.position
+    when 'Goleiro' then 2 when 'Lateral-direito' then 2
+    when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
+    when 'Volante' then 2 when 'Meio-campo' then 3
+    when 'Atacante' then 3 else 0 end;
+  select count(*) into v_legend_count from public.roster
+  where room_id=p_room_id and participant_id=v_seller.id
+    and roster_status='active' and position=v_roster.position;
+  if v_required_position=0 or v_legend_count<=v_required_position then
+    raise exception 'Nao e permitido vender este jogador: ele e necessario para manter a composicao minima do seu elenco.';
+  end if;
+
   select count(*) into v_roster_count from public.roster
   where room_id=p_room_id and participant_id=p_participant_id and roster_status='active';
   if v_roster_count>=23 then raise exception 'Seu elenco ja possui 23 jogadores.'; end if;
