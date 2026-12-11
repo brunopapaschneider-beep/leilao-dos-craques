@@ -43,6 +43,11 @@ begin
 end;
 $function$;
 
+-- Retire a RPC antiga, que escolhia a participação implicitamente.
+revoke all on function public.set_my_club(text,text) from public;
+revoke all on function public.set_my_club(text,text) from anon;
+revoke all on function public.set_my_club(text,text) from authenticated;
+
 revoke all on function public.set_my_club_for_participant(uuid,text,text) from public;
 revoke all on function public.set_my_club_for_participant(uuid,text,text) from anon;
 grant execute on function public.set_my_club_for_participant(uuid,text,text) to authenticated;
