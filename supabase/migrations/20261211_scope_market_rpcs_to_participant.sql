@@ -224,6 +224,8 @@ declare
   v_room public.rooms;
   v_roster public.roster;
   v_refund numeric(12,2);
+  v_position_count integer;
+  v_required_position integer;
 begin
   if auth.uid() is null then raise exception 'Faca login para dispensar jogadores.'; end if;
   select * into v_room from public.rooms where id=p_room_id for update;
@@ -250,6 +252,19 @@ begin
   if exists(select 1 from public.player_transactions
     where roster_id=v_roster.id and transaction_type='sale' and status='pending') then
     raise exception 'Cancele ou resolva a proposta de venda antes da dispensa.';
+  end if;
+
+  -- A dispensa só pode retirar excedentes; protege as vagas mínimas do 4-4-2.
+  v_required_position:=case v_roster.position
+    when 'Goleiro' then 2 when 'Lateral-direito' then 2
+    when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
+    when 'Volante' then 2 when 'Meio-campo' then 3
+    when 'Atacante' then 3 else 0 end;
+  select count(*) into v_position_count from public.roster
+  where room_id=p_room_id and participant_id=p_participant_id
+    and roster_status='active' and position=v_roster.position;
+  if v_required_position=0 or v_position_count<=v_required_position then
+    raise exception 'Nao e permitido dispensar este jogador: ele e necessario para manter a composicao minima do seu elenco.';
   end if;
 
   v_refund:=coalesce(v_roster.original_cost,v_roster.winning_bid,0);
