@@ -318,11 +318,20 @@ export default function App() {
 
   async function runRpc(fn, args, onDone) {
     setBusy(true); setMessage("");
-    const {data, error} = await supabase.rpc(fn, args);
-    setBusy(false);
-    if (error) setMessage(errText(error));
-    else { if (onDone) onDone(data); if (profile) loadRoom(profile.room_id, profile.participant_id); }
-    return {data, error};
+    try {
+      const {data, error} = await supabase.rpc(fn, args);
+      if (error) setMessage(errText(error));
+      else {
+        if (onDone) onDone(data);
+        if (profile) await loadRoom(profile.room_id, profile.participant_id);
+      }
+      return {data, error};
+    } catch (error) {
+      setMessage(errText(error));
+      return {data: null, error};
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function createRoom() {
@@ -459,11 +468,18 @@ export default function App() {
     }
     if (!participant?.id) return setMessage("Participante não identificado nesta sala.");
     setBusy(true); setMessage("");
-    const {data,error} = await supabase.rpc("respond_to_overbid", {
-      p_action: action,
-      p_new_max: action === "automatic" ? newMax : null,
-      p_participant_id: participant.id
-    });
+    let data, error;
+    try {
+      ({data,error} = await supabase.rpc("respond_to_overbid", {
+        p_action: action,
+        p_new_max: action === "automatic" ? newMax : null,
+        p_participant_id: participant.id
+      }));
+    } catch (requestError) {
+      setMessage(auctionErrorText(requestError, lot?.position));
+      setBusy(false);
+      return;
+    }
     setBusy(false);
     if (error) return setMessage(auctionErrorText(error, lot?.position));
     if (action === "decline") setMessage("Você declinou da disputa. O jogador foi arrematado pelo maior lance atual.");
