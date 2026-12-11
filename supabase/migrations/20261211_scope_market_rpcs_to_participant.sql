@@ -14,6 +14,8 @@ declare
   v_roster public.roster;
   v_room public.rooms;
   v_offer uuid;
+  v_position_count integer;
+  v_required_position integer;
 begin
   if auth.uid() is null then raise exception 'Faca login para negociar jogadores.'; end if;
   if p_asking_price is null or p_asking_price <= 0 then
@@ -44,9 +46,26 @@ begin
      and coalesce(v_room.match_state->>'status','')='live' then
     raise exception 'Finalize a partida antes de negociar jogadores.';
   end if;
+  if exists(select 1 from public.auction_lots where room_id=p_room_id and status='open') then
+    raise exception 'Finalize o leilao aberto antes de enviar propostas de venda.';
+  end if;
   if exists(select 1 from public.player_transactions
     where roster_id=p_roster_id and transaction_type='sale' and status='pending') then
     raise exception 'Este jogador ja possui uma proposta pendente.';
+  end if;
+
+  -- Nao permite criar uma proposta que jamais poderia ser aceita,
+  -- pois deixaria o vendedor abaixo da composicao minima do 4-4-2.
+  v_required_position:=case v_roster.position
+    when 'Goleiro' then 2 when 'Lateral-direito' then 2
+    when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2
+    when 'Volante' then 2 when 'Meio-campo' then 3
+    when 'Atacante' then 3 else 0 end;
+  select count(*) into v_position_count from public.roster
+  where room_id=p_room_id and participant_id=p_participant_id
+    and roster_status='active' and position=v_roster.position;
+  if v_required_position=0 or v_position_count<=v_required_position then
+    raise exception 'Nao e possivel oferecer este jogador: ele e necessario para manter a composicao minima do seu elenco.';
   end if;
 
   insert into public.player_transactions
