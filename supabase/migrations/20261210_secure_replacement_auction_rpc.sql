@@ -29,9 +29,9 @@ begin
     raise exception 'Faca login para abrir uma reposicao.';
   end if;
 
-  -- The authenticated user must be a participant in the exact room supplied
-  -- by the client. The unique (room_id, user_id) index guarantees one row.
-  select * into v_part
+  -- Resolve the room without locking, then use the common lock order:
+  -- room -> all participants in stable ID order -> auction lot.
+  select id into v_part.id
   from public.participants
   where room_id = p_room_id and user_id = auth.uid()
   limit 1;
@@ -47,6 +47,22 @@ begin
 
   if not found then
     raise exception 'Sala nao encontrada.';
+  end if;
+
+  perform p.id
+  from public.participants p
+  where p.room_id = p_room_id
+  order by p.id
+  for update;
+
+  select * into v_part
+  from public.participants
+  where id = v_part.id
+    and room_id = p_room_id
+    and user_id = auth.uid();
+
+  if not found then
+    raise exception 'Voce nao participa desta sala.';
   end if;
 
   if (select count(*) from public.participants where room_id = p_room_id) <> 2 then
