@@ -55,18 +55,18 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
     const price=Number(askingPrice);
     if(!selected||!other)return setMessage("Selecione um jogador e confirme o outro participante.");
     if(!Number.isFinite(price)||price<=0)return setMessage("Informe um preco de venda maior que zero.");
-    const ok=await rpc("create_player_sale_offer",{p_roster_id:selected.id,p_buyer_id:other.id,p_asking_price:price},"Proposta enviada. O comprador precisa aceitar para concluir a transferencia.");
+    const ok=await rpc("create_player_sale_offer",{p_room_id:roomId,p_participant_id:participant.id,p_roster_id:selected.id,p_buyer_id:other.id,p_asking_price:price},"Proposta enviada. O comprador precisa aceitar para concluir a transferencia.");
     if(ok){setSalePlayer("");setAskingPrice("");}
   }
   async function respond(id,accept){
-    await rpc("respond_player_sale_offer",{p_transaction_id:id,p_accept:accept},accept?"Compra concluida e jogador transferido.":"Proposta recusada.");
+    await rpc("respond_player_sale_offer",{p_room_id:roomId,p_participant_id:participant.id,p_transaction_id:id,p_accept:accept},accept?"Compra concluida e jogador transferido.":"Proposta recusada.");
   }
   async function cancel(id){
-    await rpc("cancel_player_sale_offer",{p_transaction_id:id},"Proposta cancelada.");
+    await rpc("cancel_player_sale_offer",{p_room_id:roomId,p_participant_id:participant.id,p_transaction_id:id},"Proposta cancelada.");
   }
   async function release(id){
     if(!window.confirm("Dispensar este jogador e receber de volta 100% do custo original?"))return;
-    await rpc("release_roster_player",{p_roster_id:id},"Jogador dispensado. O valor original foi devolvido ao seu credito de mercado.");
+    await rpc("release_roster_player",{p_room_id:roomId,p_participant_id:participant.id,p_roster_id:id},"Jogador dispensado. O valor original foi devolvido ao seu credito de mercado.");
   }
   async function openReplacement(){
     if(!selectedReplacement)return setMessage("Selecione um jogador do catálogo.");
