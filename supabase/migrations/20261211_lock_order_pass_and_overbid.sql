@@ -251,6 +251,14 @@ begin
   if not found then raise exception 'Configuração de lance não encontrada para este lote.'; end if;
 
   if p_action='manual' then
+    if v_lot.player_id is not null then
+      if not public.can_acquire_catalog_player(v_part.room_id,v_part.id,v_lot.player_id) then
+        raise exception 'Você não pode contratar este atleta: limite de elenco, vaga posicional ou limite de Lendas/Superestrelas atingido.';
+      end if;
+    elsif not public.can_add_roster_position(v_part.room_id,v_part.id,v_lot.position) then
+      raise exception 'Você não pode contratar este atleta: limite de elenco ou vaga posicional atingida.';
+    end if;
+
     update public.lot_proxy_settings
     set bid_mode='manual',max_bid=null,updated_at=now()
     where lot_id=v_lot.id and participant_id=v_part.id;
