@@ -125,7 +125,7 @@ begin
     'charged', false
   );
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.create_random_players_20(p_participant_id uuid)
@@ -294,7 +294,7 @@ begin
     'charged', false
   );
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.create_random_rosters_23(p_participant_id uuid)
@@ -511,7 +511,7 @@ begin
     'charged', false
   );
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.fill_remaining_rosters_randomly(p_participant_id uuid)
@@ -654,7 +654,7 @@ begin
   return jsonb_build_object('completed',true,'players_added',v_added,
     'room_roster_count',v_room_count,'host_roster_count',v_host_count,'target_per_participant',23);
 end;
-$function$
+$function$;
 
 
 notify pgrst, 'reload schema';
