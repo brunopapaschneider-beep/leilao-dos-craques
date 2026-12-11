@@ -456,6 +456,12 @@ begin
       from public.player_catalog c
       where c.active and not coalesce(c.is_legend,false)
         and (
+          not coalesce(c.is_superstar,false)
+          or (select count(*) from public.roster r
+              where r.room_id=v_host.room_id and r.participant_id=v_target.id
+                and coalesce(r.roster_status,'active')='active' and r.is_superstar)<3
+        )
+        and (
           (select count(*) from public.roster r
             where r.room_id = v_host.room_id and r.participant_id = v_target.id
               and coalesce(r.roster_status,'active') = 'active') >= 18
