@@ -606,17 +606,18 @@ begin
         and l.status in ('open','sold') and
         (l.player_id=c.id or (l.player_id is null and lower(trim(l.player_name))=lower(trim(c.player_name)))))
       and (
-        (v_target_count>=18 and (
-          (select count(*) from public.roster r where r.room_id=v_host.room_id
-            and r.participant_id=v_target.id and coalesce(r.roster_status,'active')='active'
-            and r.position='Goleiro')>=3 or c.position='Goleiro'
-        ))
-        or (v_target_count<18 and
-          (select count(*) from public.roster r where r.room_id=v_host.room_id and r.participant_id=v_target.id
-            and coalesce(r.roster_status,'active')='active' and r.position=c.position)
-          < case c.position when 'Goleiro' then 2 when 'Lateral-direito' then 2
-            when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2 when 'Volante' then 2
-            when 'Meio-campo' then 3 when 'Atacante' then 3 else 0 end)
+        -- As 18 vagas principais respeitam as quotas do 4-4-2.
+        -- Depois delas, as cinco reservas podem ocupar qualquer posição.
+        v_target_count>=18
+        or (
+          v_target_count<18
+          and (select count(*) from public.roster r
+            where r.room_id=v_host.room_id and r.participant_id=v_target.id
+              and coalesce(r.roster_status,'active')='active' and r.position=c.position)
+            < case c.position when 'Goleiro' then 2 when 'Lateral-direito' then 2
+              when 'Zagueiro' then 4 when 'Lateral-esquerdo' then 2 when 'Volante' then 2
+              when 'Meio-campo' then 3 when 'Atacante' then 3 else 0 end
+        )
       )
     order by
       case when v_target_count<18 then
