@@ -25,12 +25,19 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
 
   async function rpc(fn,args,success){
     setBusy(true);setMessage("");
-    const {data,error}=await supabase.rpc(fn,args);
-    setBusy(false);
-    if(error){setMessage(error.message);return false;}
-    setMessage(success);
-    await loadMarket();await onRefresh?.();
-    return true;
+    try {
+      const {error}=await supabase.rpc(fn,args);
+      if(error){setMessage(error.message);return false;}
+      setMessage(success);
+      await loadMarket();
+      await onRefresh?.();
+      return true;
+    } catch(e) {
+      setMessage(e?.message || "Não foi possível concluir a operação.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
   }
   async function createOffer(){
     const price=Number(askingPrice);
