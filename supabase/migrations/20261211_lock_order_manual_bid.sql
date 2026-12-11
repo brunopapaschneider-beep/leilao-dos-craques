@@ -65,8 +65,12 @@ begin
   for update;
   if not found then raise exception 'Não há lote aberto.'; end if;
 
-  if not public.can_add_roster_position(v_part.room_id, v_part.id, v_lot.position) then
-    raise exception 'Este jogador nao preenche uma vaga disponivel da sua composicao principal ou seu elenco ja possui 23 jogadores.';
+  if v_lot.player_id is not null then
+    if not public.can_acquire_catalog_player(v_part.room_id, v_part.id, v_lot.player_id) then
+      raise exception 'Você não pode contratar este atleta: limite de elenco, vaga posicional ou limite de Lendas/Superestrelas atingido.';
+    end if;
+  elsif not public.can_add_roster_position(v_part.room_id, v_part.id, v_lot.position) then
+    raise exception 'Este jogador não preenche uma vaga disponível da sua composição principal ou seu elenco já possui 23 jogadores.';
   end if;
   if v_lot.awaiting_response_from is not null then
     raise exception 'A disputa está aguardando a decisão do participante que teve seu limite superado.';
@@ -110,7 +114,8 @@ begin
 
   if found then
     -- Se o adversario ja completou o elenco, ele nao precisa responder.
-    if not public.can_add_roster_position(v_other.room_id, v_other.id, v_lot.position) then
+    if (v_lot.player_id is not null and not public.can_acquire_catalog_player(v_other.room_id, v_other.id, v_lot.player_id))
+       or (v_lot.player_id is null and not public.can_add_roster_position(v_other.room_id, v_other.id, v_lot.position)) then
       update public.auction_lots
       set status = 'sold', closed_at = now(),
           awaiting_response_from = null, awaiting_response_at = null
