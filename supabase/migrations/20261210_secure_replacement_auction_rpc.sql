@@ -23,6 +23,7 @@ declare
   v_lot public.auction_lots;
   v_count integer;
   v_position_count integer;
+  v_superstar_count integer;
   v_required integer;
 begin
   if auth.uid() is null then
@@ -117,6 +118,15 @@ begin
       and r.roster_status = 'active' and r.is_legend
   ) >= 3 then
     raise exception 'Voce ja atingiu o limite de tres lendas.';
+  end if;
+
+  if v_player.is_superstar then
+    select count(*) into v_superstar_count from public.roster r
+    where r.room_id = p_room_id and r.participant_id = v_part.id
+      and r.roster_status = 'active' and r.is_superstar;
+    if v_superstar_count >= 3 then
+      raise exception 'Voce ja atingiu o limite de tres superestrelas.';
+    end if;
   end if;
 
   select count(*) into v_position_count
