@@ -134,7 +134,7 @@ begin
   end if;
   return jsonb_build_object('passed',true,'closed',v_count>=2,'lot_id',v_lot.id);
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.respond_to_overbid(p_action text, p_new_max numeric DEFAULT NULL::numeric, p_participant_id uuid DEFAULT NULL::uuid)
@@ -287,7 +287,7 @@ begin
 
   return jsonb_build_object('accepted',true,'mode','automatic','current_bid',v_price,'lot_id',v_lot.id);
 end;
-$function$
+$function$;
 
 
 notify pgrst, 'reload schema';
