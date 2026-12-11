@@ -268,7 +268,11 @@ begin
     return jsonb_build_object('accepted',true,'mode','manual','waiting_for_manual_bid',true);
   end if;
 
-  if v_lot.player_id is not null and not public.can_acquire_catalog_player(v_part.room_id,v_part.id,v_lot.player_id) then
+  if v_lot.player_id is not null then
+    if not public.can_acquire_catalog_player(v_part.room_id,v_part.id,v_lot.player_id) then
+      raise exception 'Você não pode contratar este atleta: limite de elenco, vaga posicional ou limite de Lendas/Superestrelas atingido.';
+    end if;
+  elsif not public.can_add_roster_position(v_part.room_id,v_part.id,v_lot.position) then
     raise exception 'Você não pode contratar este atleta: limite de elenco ou vaga posicional atingida.';
   end if;
   if p_new_max is null or p_new_max<>trunc(p_new_max)
