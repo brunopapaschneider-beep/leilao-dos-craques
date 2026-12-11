@@ -14,7 +14,11 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
   const incoming=offers.filter(o=>o.buyer_id===participant?.id&&o.status==="pending");
   const myHistory=offers.filter(o=>o.seller_id===participant?.id||o.buyer_id===participant?.id);
   const available=Number(participant?.budget||0)-Number(participant?.spent||0)+Number(participant?.market_credit||0);
-  const selected= myRoster.find(r=>r.id===salePlayer);
+  const requiredByPosition={"Goleiro":2,"Lateral-direito":2,"Zagueiro":4,"Lateral-esquerdo":2,"Volante":2,"Meio-campo":3,"Atacante":3};
+  const activePositionCounts=myRoster.reduce((counts,p)=>{counts[p.position]=(counts[p.position]||0)+1;return counts;},{});
+  const pendingRosterIds=new Set(offers.filter(o=>o.transaction_type==="sale"&&o.status==="pending").map(o=>o.roster_id));
+  const tradeableRoster=myRoster.filter(p=>(activePositionCounts[p.position]||0)>(requiredByPosition[p.position]||0)&&!pendingRosterIds.has(p.id));
+  const selected= tradeableRoster.find(r=>r.id===salePlayer);
 
   async function loadMarket(){
     const {data,error}=await supabase.from("player_transactions").select("id,roster_id,transaction_type,seller_id,buyer_id,amount,status,created_at,completed_at").eq("room_id",roomId).order("created_at",{ascending:false}).limit(100);
@@ -69,8 +73,10 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
       <label>Jogador do seu elenco</label>
       <select value={salePlayer} onChange={e=>setSalePlayer(e.target.value)}>
         <option value="">Selecione um jogador</option>
-        {myRoster.map(p=><option key={p.id} value={p.id}>{p.player_name} • {p.position}</option>)}
+        {tradeableRoster.map(p=><option key={p.id} value={p.id}>{p.player_name} • {p.position}</option>)}
       </select>
+      <small>Somente jogadores excedentes às quantidades mínimas do 4-4-2 podem ser negociados.</small>
+      {tradeableRoster.length===0&&<p>Você não possui jogadores excedentes disponíveis para venda.</p>}
       <label>Preco solicitado (R$)</label>
       <input type="number" min="1" step="1" value={askingPrice} onChange={e=>setAskingPrice(e.target.value)} placeholder="Defina seu preco"/>
       <button className="secondary" disabled={busy||!salePlayer||!askingPrice||!other} onClick={createOffer}>Enviar proposta ao adversario</button>
@@ -83,7 +89,7 @@ export default function RosterMarket({supabase,roomId,participant,participants,r
     <div className="market-section">
       <h4><UserX size={17}/> Dispensa integral</h4>
       <p>Ao dispensar, voce recebe 100% do custo original como credito de mercado.</p>
-      <div className="market-release-list">{myRoster.map(p=><div className="bid-row" key={p.id}><span>{p.player_name}<small>{p.position} • custo original {money(p.original_cost??p.winning_bid)}</small></span><button className="danger" disabled={busy||!!lot} onClick={()=>release(p.id)}>Dispensar</button></div>)}</div>
+      <div className="market-release-list">{tradeableRoster.map(p=><div className="bid-row" key={p.id}><span>{p.player_name}<small>{p.position} • custo original {money(p.original_cost??p.winning_bid)}</small></span><button className="danger" disabled={busy||!!lot} onClick={()=>release(p.id)}>Dispensar</button></div>)}{tradeableRoster.length===0&&<p>Não há jogadores excedentes disponíveis para dispensa.</p>}</div>
     </div>
     {myHistory.length>0&&<div className="market-section">
       <h4>Historico de movimentacoes</h4>
