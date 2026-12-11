@@ -168,7 +168,13 @@ begin
     where lot_id = v_lot.id and participant_id = v_other.id;
 
     if found and v_other_setting.bid_mode = 'automatic'
-       and public.can_add_roster_position(v_other.room_id, v_other.id, v_lot.position) then
+       and (
+         (v_lot.player_id is not null
+           and public.can_acquire_catalog_player(v_other.room_id, v_other.id, v_lot.player_id))
+         or
+         (v_lot.player_id is null
+           and public.can_add_roster_position(v_other.room_id, v_other.id, v_lot.position))
+       ) then
       v_auto_price := p_amount + v_other_setting.increment;
 
       if v_auto_price <= v_other_setting.max_bid
