@@ -90,7 +90,7 @@ begin
         v_bye:=coalesce(v_home,v_away);
         if v_bye is not null then
           insert into public.championship_byes_v2(championship_id,round_id,entry_id,awarded_points)
-          values(v_champ.id,v_round_id,v_bye,v_champ.points_win);
+          values(v_champ.id,v_round_id,v_bye,3);
           v_bye_count:=v_bye_count+1;
         end if;
       else
