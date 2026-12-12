@@ -266,9 +266,10 @@ button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:12
 .championship-round{display:grid;gap:7px;padding:12px;border:1px solid #294861;border-radius:11px;background:#0a1c2c}
 .championship-round h4{display:flex;justify-content:space-between;gap:10px;margin:0 0 3px;color:#e8c477;font-size:12px}
 .championship-round h4 span,.championship-fixture small{color:#91a8bb;font-size:10px;font-weight:500}
-.championship-fixture{display:grid;grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr) 70px;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #20394e;font-size:11px}
+.championship-fixture{display:grid;grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr) 70px auto;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #20394e;font-size:11px}
 .championship-fixture span:first-child{text-align:right}
 .championship-fixture span{overflow-wrap:anywhere;color:#e7eef4}
 .championship-fixture b{text-align:center;color:#f0c66d;font-size:14px}
 .championship-fixture small{text-align:right}
-@media(max-width:600px){.championship-fixture{grid-template-columns:minmax(0,1fr) 38px minmax(0,1fr);row-gap:4px}.championship-fixture small{grid-column:1/-1;text-align:center}}
+.championship-fixture button{white-space:nowrap}
+@media(max-width:600px){.championship-fixture{grid-template-columns:minmax(0,1fr) 38px minmax(0,1fr);row-gap:7px}.championship-fixture small,.championship-fixture button{grid-column:1/-1;text-align:center}.championship-fixture button{width:100%}}
