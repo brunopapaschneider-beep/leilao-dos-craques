@@ -11,6 +11,7 @@ export default function ChampionshipPortal({supabase,participant,setMessage}){
  const [entries,setEntries]=useState([]);
  const [rounds,setRounds]=useState([]);
  const [fixtures,setFixtures]=useState([]);
+ const [byes,setByes]=useState([]);
  const [standings,setStandings]=useState([]);
  const [name,setName]=useState("Campeonato Leilão dos Craques");
  const [inviteCode,setInviteCode]=useState("");
@@ -32,18 +33,19 @@ export default function ChampionshipPortal({supabase,participant,setMessage}){
  },[supabase,setMessage,selectedId]);
 
  const loadDetails=useCallback(async()=>{
-  if(!selectedId){setChampionship(null);setEntries([]);setRounds([]);setFixtures([]);setStandings([]);return;}
+  if(!selectedId){setChampionship(null);setEntries([]);setRounds([]);setFixtures([]);setByes([]);setStandings([]);return;}
   const {data:champ,error:champError}=await supabase.from("championships_v2")
    .select("id,name,status,invite_code,created_by,created_at").eq("id",selectedId).single();
   if(champError){setMessage(champError.message);return;}
-  const [e,r,f,s]=await Promise.all([
+  const [e,r,f,b,s]=await Promise.all([
    supabase.from("championship_entries_v2").select("id,participant_id,display_name_snapshot,club_name_snapshot,status,seed").eq("championship_id",selectedId).order("created_at"),
    supabase.from("championship_rounds_v2").select("id,round_number,status").eq("championship_id",selectedId).order("round_number"),
    supabase.from("championship_fixtures_v2").select("id,round_id,home_entry_id,away_entry_id,status,home_score,away_score,started_at,finished_at,match_series").eq("championship_id",selectedId).order("created_at"),
+   supabase.from("championship_byes_v2").select("id,round_id,entry_id,awarded_points").eq("championship_id",selectedId).order("created_at"),
    supabase.from("championship_standings_v2").select("*").eq("championship_id",selectedId).order("position")
   ]);
-  const err=e.error||r.error||f.error||s.error;if(err){setMessage(err.message);return;}
-  setChampionship(champ);setEntries(e.data||[]);setRounds(r.data||[]);setFixtures(f.data||[]);setStandings(s.data||[]);
+  const err=e.error||r.error||f.error||b.error||s.error;if(err){setMessage(err.message);return;}
+  setChampionship(champ);setEntries(e.data||[]);setRounds(r.data||[]);setFixtures(f.data||[]);setByes(b.data||[]);setStandings(s.data||[]);
  },[supabase,selectedId,setMessage]);
 
  useEffect(()=>{loadList();},[loadList]);
@@ -118,6 +120,7 @@ export default function ChampionshipPortal({supabase,participant,setMessage}){
     <div><small>Equipes</small><b>{entries.length}</b></div>
     <div><small>Rodadas</small><b>{rounds.length}</b></div>
     <div><small>Confrontos</small><b>{fixtures.length}</b></div>
+    <div><small>Folgas</small><b>{byes.length}</b></div>
    </div>
    {myEntry?<p className="muted small">Seu clube: <b>{myEntry.club_name_snapshot||myEntry.display_name_snapshot}</b></p>:<p className="notice small"><ShieldCheck size={15}/> Seu clube ainda não está inscrito nesta competição.</p>}
    {isOrganizer&&championship.status==="registration"&&<div className="championship-actions">
@@ -126,8 +129,8 @@ export default function ChampionshipPortal({supabase,participant,setMessage}){
    <div className="championship-section">
     <h3>Classificação</h3>
     {standings.length?<div className="championship-table-wrap"><table className="championship-table">
-     <thead><tr><th>#</th><th>Clube</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GP</th><th>GC</th><th>SG</th><th>PTS</th></tr></thead>
-     <tbody>{standings.map(row=><tr key={row.entry_id}><td>{row.position}</td><td>{row.club_name_snapshot||row.display_name_snapshot}</td><td>{row.played}</td><td>{row.wins}</td><td>{row.draws}</td><td>{row.losses}</td><td>{row.goals_for}</td><td>{row.goals_against}</td><td>{row.goal_difference}</td><td><b>{row.points}</b></td></tr>)}</tbody>
+     <thead><tr><th>#</th><th>Clube</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GP</th><th>GC</th><th>SG</th><th>V. Adm.</th><th>PTS</th></tr></thead>
+     <tbody>{standings.map(row=><tr key={row.entry_id}><td>{row.position}</td><td>{row.club_name_snapshot||row.display_name_snapshot}</td><td>{row.played}</td><td>{row.wins}</td><td>{row.draws}</td><td>{row.losses}</td><td>{row.goals_for}</td><td>{row.goals_against}</td><td>{row.goal_difference}</td><td>{row.administrative_wins||0}</td><td><b>{row.points}</b></td></tr>)}</tbody>
     </table></div>:<p className="muted">A classificação será atualizada após os resultados oficiais.</p>}
    </div>
    <div className="championship-section">
@@ -143,6 +146,10 @@ export default function ChampionshipPortal({supabase,participant,setMessage}){
        <small>{labels[f.status]||f.status}</small>
        <button className="secondary" onClick={()=>setOpenFixtureId(f.id)} disabled={!isOrganizer&&![f.home_entry_id,f.away_entry_id].includes(myEntry?.id)}><Play size={14}/> Abrir confronto</button>
       </div>;
+     })}
+     {byes.filter(bye=>bye.round_id===round.id).map(bye=>{
+      const team=entryById[bye.entry_id];
+      return <div className="notice small" key={bye.id}><b>Folga:</b> {team?.club_name_snapshot||team?.display_name_snapshot||"Clube"} • vitória administrativa (+{bye.awarded_points} pontos)</div>;
      })}
     </div>)}
    </div>
