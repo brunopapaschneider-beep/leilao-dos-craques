@@ -24,6 +24,9 @@ def norm(value):
     value = "".join(c for c in value if not unicodedata.combining(c))
     return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
 
+def valid_qid(value):
+    return bool(re.fullmatch(r"Q[1-9][0-9]*", (value or "").strip().upper()))
+
 def pick(row, *keys):
     values = {str(k).strip().lower(): (v or "").strip() for k, v in row.items()}
     return next((values[k] for k in keys if values.get(k)), "")
@@ -100,7 +103,7 @@ def main():
         name = pick(row, "player_name", "name", "full_name")
         club = pick(row, "club", "last_club", "current_club")
         qid = pick(row, "wikidata_qid", "qid").upper()
-        if qid and not re.fullmatch(r"Q[1-9][0-9]*", qid):
+        if qid and not valid_qid(qid):
             qid = ""
         if not pid or not name:
             rows.append({"player_id": pid, "player_name": name, "club": club,
