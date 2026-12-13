@@ -5,18 +5,19 @@ Ferramenta inicial para acelerar a pesquisa no Wikimedia Commons. **Somente desc
 ## Requisitos
 - Python 3.9 ou superior.
 - Acesso à internet para consultar a API pública do Wikimedia Commons.
-- Exportação CSV do catálogo **do projeto de teste**, com `id` (ou `player_id` / `catalog_id`), `name` (ou `player_name` / `full_name`) e, de preferência, `club` (ou `last_club` / `current_club`).
+- Exportação CSV do catálogo **do projeto de teste**, com `id`, `player_name` e `club` (ou `last_club`) e, de preferência, `club` (ou `last_club` / `current_club`).
 - Não exporte chaves, tokens, e-mails ou outros dados pessoais.
 
 ## 1. Preparar a lista
 No Supabase de teste, exporte somente jogadores ativos sem imagem. Exemplo de SQL — confirme os nomes reais das colunas antes de executar:
 
 ```sql
-select id, name, last_club as club
-from player_catalog
-where is_active = true
+select id, player_name, last_club as club
+from public.player_catalog
+where active = true
+  and coalesce(is_legend, false) = false
   and (image_url is null or btrim(image_url) = '')
-order by last_club, name;
+order by last_club, player_name;
 ```
 
 Salve como `players_without_photo.csv` na pasta do script.
