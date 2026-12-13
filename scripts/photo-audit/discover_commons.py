@@ -31,12 +31,12 @@ def pick(row, *keys):
     values = {str(k).strip().lower(): (v or "").strip() for k, v in row.items()}
     return next((values[k] for k in keys if values.get(k)), "")
 
-def api(params, retries=5):
+def api(params, retries=2):
     query = urllib.parse.urlencode({"format": "json", "formatversion": 2, **params})
     req = urllib.request.Request(API + "?" + query, headers={"User-Agent": UA})
     for attempt in range(retries + 1):
         try:
-            with urllib.request.urlopen(req, timeout=45) as response:
+            with urllib.request.urlopen(req, timeout=20) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             if exc.code not in (429, 500, 502, 503, 504) or attempt >= retries:
