@@ -13,6 +13,7 @@ import urllib.error
 from pathlib import Path
 
 API = "https://commons.wikimedia.org/w/api.php"
+VERSION = "1.2"
 UA = "LeilaoDosCraquesPhotoAudit/1.2 (research and attribution review)"
 ALLOWED_LICENSE = ("cc0", "public domain", "cc by", "cc-by", "cc by-sa", "cc-by-sa", "pdm")
 BLOCKED_LICENSE = ("noncommercial", "non-commercial", "no derivatives", "nd ")
@@ -158,6 +159,7 @@ def main():
     candidates = sum(1 for item in rows if item.get("review_status") == "HUMAN_REVIEW_REQUIRED")
     errors = sum(1 for item in rows if item.get("review_status") == "SEARCH_ERROR")
     no_match = sum(1 for item in rows if item.get("review_status") == "NO_STRICT_NAME_MATCH")
+    print("Versão do robô: " + VERSION)
     print("Jogadores consultados: " + str(len(players)) + "; candidatos para revisão: " + str(candidates))
     print("Sem correspondência estrita: " + str(no_match) + "; erros: " + str(errors))
     print("Arquivo: " + args.output)
