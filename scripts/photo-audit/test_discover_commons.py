@@ -1,5 +1,5 @@
 import unittest
-from discover_commons import identity_score, license_status
+from discover_commons import identity_score, license_status, valid_qid
 
 class PhotoAuditRulesTest(unittest.TestCase):
     def test_noncommercial_license_is_blocked(self):
@@ -26,6 +26,13 @@ class PhotoAuditRulesTest(unittest.TestCase):
     def test_single_token_name_is_rejected(self):
         accepted = identity_score("Gustavo", "América-MG", "Gustavo jogador.jpg")[2]
         self.assertFalse(accepted)
+
+    def test_valid_wikidata_qid(self):
+        self.assertTrue(valid_qid("Q12345"))
+
+    def test_invalid_wikidata_qid(self):
+        self.assertFalse(valid_qid("12345"))
+        self.assertFalse(valid_qid("Q0"))
 
     def test_full_name_title_is_only_candidate(self):
         accepted = identity_score("Lucas Veríssimo", "Benfica", "Lucas Veríssimo 2023.png")[2]
