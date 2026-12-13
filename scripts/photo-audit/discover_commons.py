@@ -13,8 +13,8 @@ import urllib.error
 from pathlib import Path
 
 API = "https://commons.wikimedia.org/w/api.php"
-VERSION = "1.2"
-UA = "LeilaoDosCraquesPhotoAudit/1.2 (research and attribution review)"
+VERSION = "1.3"
+UA = "LeilaoDosCraquesPhotoAudit/1.3 (research and attribution review)"
 ALLOWED_LICENSE = ("cc0", "public domain", "cc by", "cc-by", "cc by-sa", "cc-by-sa", "pdm")
 BLOCKED_LICENSE = ("noncommercial", "non-commercial", "no derivatives", "nd ")
 RASTER_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".tif", ".tiff")
@@ -99,11 +99,15 @@ def main():
         pid = pick(row, "player_id", "id", "catalog_id")
         name = pick(row, "player_name", "name", "full_name")
         club = pick(row, "club", "last_club", "current_club")
+        qid = pick(row, "wikidata_qid", "qid").upper()
+        if qid and not re.fullmatch(r"Q[1-9][0-9]*", qid):
+            qid = ""
         if not pid or not name:
             rows.append({"player_id": pid, "player_name": name, "club": club,
                          "review_status": "INPUT_MISSING_ID_OR_NAME"})
             continue
-        term = '"' + name + '"' + ((" " + club) if club else "")
+        structured_identity = bool(qid)
+        term = ("haswbstatement:P180=" + qid) if structured_identity else ('"' + name + '"' + ((" " + club) if club else ""))
         try:
             found = api({
                 "action": "query", "generator": "search", "gsrsearch": term,
@@ -118,9 +122,12 @@ def main():
                 info = (page.get("imageinfo") or [{}])[0]
                 if not (info.get("mime") or "").startswith("image/"):
                     continue
-                match, identity, name_gate = identity_score(name, club, title)
-                if not name_gate:
-                    continue
+                if structured_identity:
+                    match, identity, name_gate = 100, "COMMONS_P180_QID_MATCH_REVIEW_CONTEXT", True
+                else:
+                    match, identity, name_gate = identity_score(name, club, title)
+                    if not name_gate:
+                        continue
                 meta = info.get("extmetadata") or {}
                 short = (meta.get("LicenseShortName") or {}).get("value", "")
                 license_url = (meta.get("LicenseUrl") or {}).get("value", "")
@@ -134,6 +141,7 @@ def main():
                 accepted_for_player += 1
                 rows.append({
                     "player_id": pid, "player_name": name, "club": club,
+                    "wikidata_qid": qid, "discovery_method": "COMMONS_P180" if structured_identity else "STRICT_TITLE_MATCH",
                     "commons_file": title,
                     "commons_page_url": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"), safe=":_()'"),
                     "image_url": image_url, "thumbnail_url": info.get("thumburl", ""),
@@ -153,7 +161,7 @@ def main():
         print("[" + str(index) + "/" + str(len(players)) + "] " + name, file=sys.stderr)
         if index < len(players):
             time.sleep(max(0, args.delay))
-    columns = ["player_id", "player_name", "club", "commons_file", "commons_page_url",
+    columns = ["player_id", "player_name", "club", "wikidata_qid", "discovery_method", "commons_file", "commons_page_url",
       "image_url", "thumbnail_url", "author", "credit", "license", "license_url",
       "match_score", "identity_review", "license_review", "review_status", "error"]
     with Path(args.output).open("w", encoding="utf-8-sig", newline="") as f:
