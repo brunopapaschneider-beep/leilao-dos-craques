@@ -13,9 +13,10 @@ import urllib.error
 from pathlib import Path
 
 API = "https://commons.wikimedia.org/w/api.php"
-UA = "LeilaoDosCraquesPhotoAudit/1.1 (research and attribution review)"
-ALLOWED = ("cc0", "public domain", "cc by", "cc-by", "cc by-sa", "cc-by-sa", "pdm")
-BLOCKED = ("noncommercial", "non-commercial", "no derivatives", "nd ")
+UA = "LeilaoDosCraquesPhotoAudit/1.2 (research and attribution review)"
+ALLOWED_LICENSE = ("cc0", "public domain", "cc by", "cc-by", "cc by-sa", "cc-by-sa", "pdm")
+BLOCKED_LICENSE = ("noncommercial", "non-commercial", "no derivatives", "nd ")
+RASTER_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".tif", ".tiff")
 
 def norm(value):
     value = unicodedata.normalize("NFKD", value or "")
@@ -38,31 +39,37 @@ def api(params, retries=5):
                 raise
             retry_after = exc.headers.get("Retry-After")
             try:
-                wait = float(retry_after) if retry_after else min(30, 2 ** (attempt + 1))
+                wait = float(retry_after) if retry_after else min(60, 2 ** (attempt + 1))
             except (TypeError, ValueError):
-                wait = min(30, 2 ** (attempt + 1))
+                wait = min(60, 2 ** (attempt + 1))
             print("Commons HTTP " + str(exc.code) + "; nova tentativa em " + str(wait) + "s", file=sys.stderr)
             time.sleep(wait)
     raise RuntimeError("API retry loop ended unexpectedly")
 
 def license_status(short, url):
     value = (short + " " + url).lower()
-    if any(x in value for x in BLOCKED):
+    if any(x in value for x in BLOCKED_LICENSE):
         return "LICENSE_REVIEW_BLOCKED"
-    if any(x in value for x in ALLOWED):
+    if any(x in value for x in ALLOWED_LICENSE):
         return "LICENSE_CANDIDATE_ALLOWED"
     return "LICENSE_UNCLEAR"
 
-def score(name, club, title):
-    p, t = set(norm(name).split()), set(norm(title).split())
-    overlap = len(p & t) / max(1, len(p))
-    c = set(norm(club).split()) - {"fc", "ec", "sc", "club", "futebol"}
-    club_match = len(c & t) / max(1, len(c)) if c else 0
-    value = round(overlap * 85 + club_match * 15)
-    verdict = ("NAME_STRONG_REVIEW_IDENTITY" if overlap >= .75 else
-               "NAME_PARTIAL_REVIEW" if overlap >= .4 else
-               "NAME_WEAK_DO_NOT_AUTO_ASSOCIATE")
-    return value, verdict, overlap
+def identity_score(name, club, title):
+    name_tokens = set(norm(name).split())
+    title_tokens = set(norm(title).split())
+    club_tokens = set(norm(club).split()) - {"fc", "ec", "sc", "club", "futebol"}
+    name_overlap = len(name_tokens & title_tokens) / max(1, len(name_tokens))
+    club_overlap = len(club_tokens & title_tokens) / max(1, len(club_tokens)) if club_tokens else 0
+
+    # One-word names are too ambiguous to identify from a file title alone.
+    if len(name_tokens) < 2:
+        return 0, "NAME_TOO_COMMON_REQUIRES_EXTERNAL_IDENTITY_CHECK", False
+    # Require the complete name token set, not a single shared token.
+    if name_overlap < 1.0:
+        return round(name_overlap * 85 + club_overlap * 15), "NAME_INCOMPLETE_DO_NOT_ASSOCIATE", False
+    # A complete name match is only a candidate for human review, never approval.
+    score = round(name_overlap * 85 + club_overlap * 15)
+    return score, "FULL_NAME_TITLE_MATCH_REVIEW_IDENTITY", True
 
 def clean_html(value):
     return re.sub(r"<[^>]+>", "", value or "").strip()
@@ -93,25 +100,24 @@ def main():
             continue
         term = '"' + name + '"' + ((" " + club) if club else "")
         try:
-            # Generator search returns search results and image metadata in one API request.
             found = api({
-                "action": "query",
-                "generator": "search",
-                "gsrsearch": term,
-                "gsrnamespace": 6,
-                "gsrlimit": 8,
-                "prop": "imageinfo",
-                "iiprop": "url|extmetadata|mime",
-                "iiurlwidth": 800
+                "action": "query", "generator": "search", "gsrsearch": term,
+                "gsrnamespace": 6, "gsrlimit": 8, "prop": "imageinfo",
+                "iiprop": "url|extmetadata|mime", "iiurlwidth": 800
             })
-            pages = found.get("query", {}).get("pages", [])
-            for page in pages:
+            accepted_for_player = 0
+            for page in found.get("query", {}).get("pages", []):
                 title = page.get("title", "")
+                if not title.lower().endswith(RASTER_EXTENSIONS):
+                    continue
                 info = (page.get("imageinfo") or [{}])[0]
                 if not (info.get("mime") or "").startswith("image/"):
                     continue
-                short = (info.get("extmetadata", {}).get("LicenseShortName") or {}).get("value", "")
+                match, identity, name_gate = identity_score(name, club, title)
+                if not name_gate:
+                    continue
                 meta = info.get("extmetadata") or {}
+                short = (meta.get("LicenseShortName") or {}).get("value", "")
                 license_url = (meta.get("LicenseUrl") or {}).get("value", "")
                 artist = (meta.get("Artist") or {}).get("value", "")
                 credit = (meta.get("Credit") or {}).get("value", "")
@@ -120,12 +126,11 @@ def main():
                 if key in seen:
                     continue
                 seen.add(key)
-                match, identity, overlap = score(name, club, title)
-                # Keep weak name matches visible for audit, but never treat them as likely identity matches.
+                accepted_for_player += 1
                 rows.append({
                     "player_id": pid, "player_name": name, "club": club,
                     "commons_file": title,
-                    "commons_page_url": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"), safe=": _()'").replace("%20", "_"),
+                    "commons_page_url": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"), safe=":_()'"),
                     "image_url": image_url, "thumbnail_url": info.get("thumburl", ""),
                     "author": clean_html(artist), "credit": clean_html(credit),
                     "license": clean_html(short), "license_url": license_url,
@@ -133,6 +138,9 @@ def main():
                     "license_review": license_status(short, license_url),
                     "review_status": "HUMAN_REVIEW_REQUIRED"
                 })
+            if accepted_for_player == 0:
+                rows.append({"player_id": pid, "player_name": name, "club": club,
+                             "review_status": "NO_STRICT_NAME_MATCH"})
         except Exception as exc:
             rows.append({"player_id": pid, "player_name": name, "club": club,
                          "review_status": "SEARCH_ERROR", "error": str(exc)[:300]})
@@ -147,9 +155,11 @@ def main():
         writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
+    candidates = sum(1 for item in rows if item.get("review_status") == "HUMAN_REVIEW_REQUIRED")
     errors = sum(1 for item in rows if item.get("review_status") == "SEARCH_ERROR")
-    print("Jogadores consultados: " + str(len(players)) + "; candidatos: " + str(len(rows) - errors))
-    print("Erros de consulta: " + str(errors))
+    no_match = sum(1 for item in rows if item.get("review_status") == "NO_STRICT_NAME_MATCH")
+    print("Jogadores consultados: " + str(len(players)) + "; candidatos para revisão: " + str(candidates))
+    print("Sem correspondência estrita: " + str(no_match) + "; erros: " + str(errors))
     print("Arquivo: " + args.output)
     print("Nenhum candidato aprovado automaticamente; nenhum banco foi alterado.")
     return 0
