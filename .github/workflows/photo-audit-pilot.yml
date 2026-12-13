@@ -1,0 +1,46 @@
+name: Photo audit pilot
+
+on:
+  push:
+    branches:
+      - feature/robot-auditoria-fotos
+    paths:
+      - "scripts/photo-audit/**"
+      - ".github/workflows/photo-audit-pilot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  commons-pilot:
+    name: Discover Commons candidates (20 players)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run read-only Commons discovery
+        working-directory: scripts/photo-audit
+        run: |
+          python -m py_compile discover_commons.py
+          python discover_commons.py \
+            --input piloto_fotos_20_jogadores.csv \
+            --output resultado_piloto.csv \
+            --limit 20 \
+            --delay 0.5
+
+      - name: Upload pilot results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado-piloto-fotos-20
+          path: scripts/photo-audit/resultado_piloto.csv
+          if-no-files-found: warn
+          retention-days: 14
