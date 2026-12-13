@@ -47,7 +47,7 @@ id-do-jogador,Nome do Jogador,Clube,Q12345
 Se `wikidata_qid` estiver ausente, o robô mantém o filtro estrito por título. QIDs inválidos são ignorados e não acionam a busca estruturada.
 
 ## 3. Revisão humana obrigatória
-Para cada candidato, confirme manualmente: (1) identidade exata; (2) clube/competição/época coerentes; (3) licença permite o uso pretendido; (4) autor e atribuição identificados; (5) URL abre o arquivo correto; (6) não há duplicidade. Os campos de pontuação são filtros de triagem, não prova de identidade nem parecer jurídico. Licenças ausentes ou ambíguas não devem ser usadas.
+Para cada candidato, confirme manualmente: (1) identidade exata; (2) clube/competição/época coerentes; (3) licença permite o uso pretendido; (4) autor e atribuição identificados; (5) URL abre o arquivo correto; (6) não há duplicidade. Os campos de pontuação são filtros de triagem, não prova de identidade nem parecer jurídico. Licenças ausentes ou ambíguas não devem ser usadas. O CSV também registra `commons_restrictions`, `restriction_review` e `deletion_notice`, com sinalização conservadora para direitos de personalidade e avisos de eliminação. Ausência de metadados de restrição não equivale a autorização jurídica.
 
 ### Filtro conservador da versão 1.2
 - Exclui extensões que não sejam arquivos raster comuns, como `.djvu`.
