@@ -1,6 +1,6 @@
-id,player_name,club
-br-0527-lucasverissimo,Lucas Veríssimo,Al-Duhail
-br-vas-2026-thiago-mendes,Thiago Mendes,Al-Rayyan
+id,player_name,club,wikidata_qid
+br-0527-lucasverissimo,Lucas Veríssimo,Al-Duhail,Q22703917
+br-vas-2026-thiago-mendes,Thiago Mendes,Al-Rayyan,Q18277749
 br-athmg-2026-gian-cabezas,Gian Franco Cabezas,Alverca
 go-av-2026-leo-chu,Léo Chú,Alverca
 br-amg-2026-gabriel-domingos,Gabriel Domingos,Amazonas
