@@ -150,7 +150,7 @@ def main():
                 if not (info.get("mime") or "").startswith("image/"):
                     continue
                 if structured_identity:
-                    match, identity, name_gate = 100, "COMMONS_P180_QID_MATCH_REVIEW_CONTEXT", True
+                    match, identity, name_gate = 100, identity_method, True
                 else:
                     match, identity, name_gate = identity_score(name, club, title)
                     if not name_gate:
@@ -180,7 +180,7 @@ def main():
                 })
             if accepted_for_player == 0:
                 rows.append({"player_id": pid, "player_name": name, "club": club,
-                             "review_status": "NO_STRICT_NAME_MATCH"})
+                             "review_status": "NO_VERIFIED_COMMONS_MATCH" if structured_identity else "NO_STRICT_NAME_MATCH"})
         except Exception as exc:
             rows.append({"player_id": pid, "player_name": name, "club": club,
                          "review_status": "SEARCH_ERROR", "error": str(exc)[:300]})
