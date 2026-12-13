@@ -1,6 +1,6 @@
 # Robô de descoberta de fotos — Leilão dos Craques
 
-Ferramenta inicial para acelerar a pesquisa no Wikimedia Commons. **Somente descoberta e auditoria preliminar:** não grava no Supabase, não aprova identidade e não atribui fotos automaticamente.
+Ferramenta de descoberta e auditoria preliminar no Wikimedia Commons. **Não grava no Supabase, não aprova identidade e não atribui fotos automaticamente.**
 
 ## Requisitos
 - Python 3.9 ou superior.
@@ -32,6 +32,20 @@ python discover_commons.py --input players_without_photo.csv --output photo_cand
 ```
 O script consulta até oito resultados por atleta, com intervalo entre chamadas. Uma rodada completa pode demorar.
 
+## 3. Busca estruturada por identidade (versão 1.3)
+
+O piloto 1.2 mostrou que exigir o nome completo no título elimina falsos positivos, mas também pode deixar de fora fotos legítimas. A versão 1.3 aceita uma coluna opcional `wikidata_qid` (por exemplo, `Q12345`) e consulta o Wikimedia Commons por `haswbstatement:P180=QID`, isto é, arquivos cujo dado estruturado "depicts" aponta para aquela entidade.
+
+**Condição obrigatória:** o QID precisa ser previamente conferido em uma fonte confiável e associado ao jogador correto. Não preencher QIDs por aproximação de nome. A presença de P180 é evidência estruturada mais forte que coincidência de título, mas ainda exige conferir visualmente a pessoa, contexto, época e licença.
+
+Exemplo de cabeçalho CSV:
+```csv
+player_id,player_name,club,wikidata_qid
+id-do-jogador,Nome do Jogador,Clube,Q12345
+```
+
+Se `wikidata_qid` estiver ausente, o robô mantém o filtro estrito por título. QIDs inválidos são ignorados e não acionam a busca estruturada.
+
 ## 3. Revisão humana obrigatória
 Para cada candidato, confirme manualmente: (1) identidade exata; (2) clube/competição/época coerentes; (3) licença permite o uso pretendido; (4) autor e atribuição identificados; (5) URL abre o arquivo correto; (6) não há duplicidade. Os campos de pontuação são filtros de triagem, não prova de identidade nem parecer jurídico. Licenças ausentes ou ambíguas não devem ser usadas.
 
@@ -42,7 +56,7 @@ Para cada candidato, confirme manualmente: (1) identidade exata; (2) clube/compe
 - Mesmo com correspondência nominal completa, o resultado permanece como `HUMAN_REVIEW_REQUIRED`; não é uma confirmação de identidade.
 - Esse filtro pode deixar de encontrar fotos legítimas cujo título use apenas sobrenome, apelido ou nome abreviado. Nesse caso, a busca precisa de evidência externa adicional (por exemplo, dados estruturados de identificação), sem reduzir o critério de segurança por conveniência.
 
-## 4. Aplicação no banco
+## 5. Aplicação no banco
 Esta versão não escreve no banco e não gera SQL de atualização. Depois da revisão, preparar um arquivo separado de aprovados com ID, página de origem, URL, autor e licença. A aplicação será uma etapa posterior, com confirmação explícita, sempre primeiro no projeto de teste.
 
 ## Segurança e limites
