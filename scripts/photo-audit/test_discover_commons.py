@@ -1,5 +1,5 @@
 import unittest
-from discover_commons import identity_score, license_status, valid_qid, identity_label
+from discover_commons import identity_score, license_status, valid_qid, identity_label, restriction_status
 
 class PhotoAuditRulesTest(unittest.TestCase):
     def test_noncommercial_license_is_blocked(self):
@@ -32,6 +32,12 @@ class PhotoAuditRulesTest(unittest.TestCase):
 
     def test_p180_candidate_label(self):
         self.assertEqual(identity_label("COMMONS_P180"), "COMMONS_P180_QID_MATCH_REVIEW_CONTEXT")
+
+    def test_personality_rights_restriction_is_flagged(self):
+        self.assertEqual(restriction_status("personality"), "PERSONALITY_RIGHTS_REVIEW_REQUIRED")
+
+    def test_empty_restrictions_are_reported(self):
+        self.assertEqual(restriction_status(""), "NO_RESTRICTION_METADATA")
 
     def test_valid_wikidata_qid(self):
         self.assertTrue(valid_qid("Q12345"))
