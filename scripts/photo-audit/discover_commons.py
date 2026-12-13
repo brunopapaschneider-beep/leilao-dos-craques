@@ -27,6 +27,13 @@ def norm(value):
 def valid_qid(value):
     return bool(re.fullmatch(r"Q[1-9][0-9]*", (value or "").strip().upper()))
 
+def identity_label(discovery_method):
+    if discovery_method == "COMMONS_CATEGORY_QID":
+        return "COMMONS_CATEGORY_QID_MATCH_REVIEW_CONTEXT"
+    if discovery_method == "COMMONS_P180":
+        return "COMMONS_P180_QID_MATCH_REVIEW_CONTEXT"
+    return "STRICT_TITLE_MATCH_REVIEW_IDENTITY"
+
 def pick(row, *keys):
     values = {str(k).strip().lower(): (v or "").strip() for k, v in row.items()}
     return next((values[k] for k in keys if values.get(k)), "")
@@ -150,7 +157,7 @@ def main():
                 if not (info.get("mime") or "").startswith("image/"):
                     continue
                 if structured_identity:
-                    match, identity, name_gate = 100, identity_method, True
+                    match, identity, name_gate = 100, identity_label(discovery_method), True
                 else:
                     match, identity, name_gate = identity_score(name, club, title)
                     if not name_gate:
