@@ -34,7 +34,7 @@ jobs:
           python discover_commons.py \
             --input piloto_fotos_20_jogadores.csv \
             --output resultado_piloto.csv \
-            --limit 2 \
+            --limit 20 \
             --delay 0.5
 
       - name: Upload pilot results
