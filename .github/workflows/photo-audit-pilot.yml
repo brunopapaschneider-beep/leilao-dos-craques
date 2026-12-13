@@ -29,12 +29,17 @@ jobs:
       - name: Run read-only Commons discovery
         working-directory: scripts/photo-audit
         run: |
-          python -m py_compile discover_commons.py
-          python -m unittest test_discover_commons.py
+          python -m py_compile discover_commons.py suggest_qids.py
+          python -m unittest test_discover_commons.py test_suggest_qids.py
           python discover_commons.py \
             --input piloto_fotos_20_jogadores.csv \
             --output resultado_piloto.csv \
             --limit 20 \
+            --delay 0.5
+          python suggest_qids.py \\
+            --input piloto_fotos_20_jogadores.csv \\
+            --output sugestoes_qid.csv \\
+            --limit 20 \\
             --delay 0.5
 
       - name: Upload pilot results
@@ -43,5 +48,14 @@ jobs:
         with:
           name: resultado-piloto-fotos-20
           path: scripts/photo-audit/resultado_piloto.csv
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload QID suggestions
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sugestoes-qid-20-jogadores
+          path: scripts/photo-audit/sugestoes_qid.csv
           if-no-files-found: warn
           retention-days: 14
