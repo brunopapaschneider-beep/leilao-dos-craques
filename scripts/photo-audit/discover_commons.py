@@ -57,6 +57,16 @@ def api(params, retries=2):
             time.sleep(wait)
     raise RuntimeError("API retry loop ended unexpectedly")
 
+def restriction_status(value):
+    """Return conservative flags for Commons reuse restrictions."""
+    raw = clean_html(value) if isinstance(value, str) else json.dumps(value or [], ensure_ascii=False)
+    normalized = norm(raw)
+    if not normalized:
+        return "NO_RESTRICTION_METADATA"
+    if "personality" in normalized:
+        return "PERSONALITY_RIGHTS_REVIEW_REQUIRED"
+    return "OTHER_RESTRICTION_REVIEW_REQUIRED"
+
 def license_status(short, url):
     value = norm(short + " " + url).replace(" ", "-")
     # Non-commercial (NC) and no-derivatives (ND) variants are not accepted
@@ -167,6 +177,10 @@ def main():
                 license_url = (meta.get("LicenseUrl") or {}).get("value", "")
                 artist = (meta.get("Artist") or {}).get("value", "")
                 credit = (meta.get("Credit") or {}).get("value", "")
+                restrictions = (meta.get("Restrictions") or {}).get("value", "")
+                deletion_reason = (meta.get("DeletionReason") or {}).get("value", "")
+                restriction_flag = restriction_status(restrictions)
+                deletion_flag = "DELETION_REVIEW_REQUIRED" if clean_html(deletion_reason) else "NO_DELETION_NOTICE"
                 image_url = info.get("url", "")
                 key = (pid, image_url or title)
                 if key in seen:
@@ -181,6 +195,9 @@ def main():
                     "image_url": image_url, "thumbnail_url": info.get("thumburl", ""),
                     "author": clean_html(artist), "credit": clean_html(credit),
                     "license": clean_html(short), "license_url": license_url,
+                    "commons_restrictions": clean_html(restrictions),
+                    "restriction_review": restriction_flag,
+                    "deletion_notice": deletion_flag,
                     "match_score": match, "identity_review": identity,
                     "license_review": license_status(short, license_url),
                     "review_status": "HUMAN_REVIEW_REQUIRED"
@@ -197,6 +214,7 @@ def main():
             time.sleep(max(0, args.delay))
     columns = ["player_id", "player_name", "club", "wikidata_qid", "discovery_method", "commons_file", "commons_page_url",
       "image_url", "thumbnail_url", "author", "credit", "license", "license_url",
+      "commons_restrictions", "restriction_review", "deletion_notice",
       "match_score", "identity_review", "license_review", "review_status", "error"]
     with Path(args.output).open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
