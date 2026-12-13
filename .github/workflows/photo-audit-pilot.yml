@@ -30,6 +30,7 @@ jobs:
         working-directory: scripts/photo-audit
         run: |
           python -m py_compile discover_commons.py
+          python -m unittest test_discover_commons.py
           python discover_commons.py \
             --input piloto_fotos_20_jogadores.csv \
             --output resultado_piloto.csv \
