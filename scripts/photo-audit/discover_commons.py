@@ -203,8 +203,13 @@ def main():
                     "review_status": "HUMAN_REVIEW_REQUIRED"
                 })
             if accepted_for_player == 0:
-                rows.append({"player_id": pid, "player_name": name, "club": club,
-                             "review_status": "NO_VERIFIED_COMMONS_MATCH" if structured_identity else "NO_STRICT_NAME_MATCH"})
+                rows.append({
+                    "player_id": pid, "player_name": name, "club": club,
+                    "wikidata_qid": qid,
+                    "discovery_method": discovery_method,
+                    "identity_review": identity_method or "STRICT_TITLE_SEARCH_NO_MATCH",
+                    "review_status": "NO_VERIFIED_COMMONS_MATCH" if structured_identity else "NO_STRICT_NAME_MATCH"
+                })
         except Exception as exc:
             rows.append({"player_id": pid, "player_name": name, "club": club,
                          "review_status": "SEARCH_ERROR", "error": str(exc)[:300]})
