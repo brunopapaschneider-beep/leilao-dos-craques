@@ -36,10 +36,10 @@ jobs:
             --output resultado_piloto.csv \
             --limit 20 \
             --delay 0.5
-          python suggest_qids.py \\
-            --input piloto_fotos_20_jogadores.csv \\
-            --output sugestoes_qid.csv \\
-            --limit 20 \\
+          python suggest_qids.py  \
+            --input piloto_fotos_20_jogadores.csv  \
+            --output sugestoes_qid.csv  \
+            --limit 20  \
             --delay 0.5
 
       - name: Upload pilot results
