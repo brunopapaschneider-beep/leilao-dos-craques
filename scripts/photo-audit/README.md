@@ -1,0 +1,44 @@
+# Robô de descoberta de fotos — Leilão dos Craques
+
+Ferramenta inicial para acelerar a pesquisa no Wikimedia Commons. **Somente descoberta e auditoria preliminar:** não grava no Supabase, não aprova identidade e não atribui fotos automaticamente.
+
+## Requisitos
+- Python 3.9 ou superior.
+- Acesso à internet para consultar a API pública do Wikimedia Commons.
+- Exportação CSV do catálogo **do projeto de teste**, com `id` (ou `player_id` / `catalog_id`), `name` (ou `player_name` / `full_name`) e, de preferência, `club` (ou `last_club` / `current_club`).
+- Não exporte chaves, tokens, e-mails ou outros dados pessoais.
+
+## 1. Preparar a lista
+No Supabase de teste, exporte somente jogadores ativos sem imagem. Exemplo de SQL — confirme os nomes reais das colunas antes de executar:
+
+```sql
+select id, name, last_club as club
+from player_catalog
+where is_active = true
+  and (image_url is null or btrim(image_url) = '')
+order by last_club, name;
+```
+
+Salve como `players_without_photo.csv` na pasta do script.
+
+## 2. Executar um piloto
+```bash
+python discover_commons.py --input players_without_photo.csv --output pilot_candidates.csv --limit 20
+```
+Se o resultado estiver adequado, execute a fila completa:
+```bash
+python discover_commons.py --input players_without_photo.csv --output photo_candidates.csv
+```
+O script consulta até oito resultados por atleta, com intervalo entre chamadas. Uma rodada completa pode demorar.
+
+## 3. Revisão humana obrigatória
+Para cada candidato, confirme manualmente: (1) identidade exata; (2) clube/competição/época coerentes; (3) licença permite o uso pretendido; (4) autor e atribuição identificados; (5) URL abre o arquivo correto; (6) não há duplicidade. Os campos de pontuação são filtros de triagem, não prova de identidade nem parecer jurídico. Licenças ausentes ou ambíguas não devem ser usadas.
+
+## 4. Aplicação no banco
+Esta versão não escreve no banco e não gera SQL de atualização. Depois da revisão, preparar um arquivo separado de aprovados com ID, página de origem, URL, autor e licença. A aplicação será uma etapa posterior, com confirmação explícita, sempre primeiro no projeto de teste.
+
+## Segurança e limites
+- Nunca coloque `service_role` no script, CSV ou repositório.
+- Não execute no banco de produção.
+- A API pode limitar consultas; em caso de erro, aguarde e repita lotes menores.
+- O Commons pode retornar homônimos, fotos históricas e metadados incompletos. A ferramenta não decide sozinha.
