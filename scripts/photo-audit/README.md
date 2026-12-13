@@ -35,6 +35,13 @@ O script consulta até oito resultados por atleta, com intervalo entre chamadas.
 ## 3. Revisão humana obrigatória
 Para cada candidato, confirme manualmente: (1) identidade exata; (2) clube/competição/época coerentes; (3) licença permite o uso pretendido; (4) autor e atribuição identificados; (5) URL abre o arquivo correto; (6) não há duplicidade. Os campos de pontuação são filtros de triagem, não prova de identidade nem parecer jurídico. Licenças ausentes ou ambíguas não devem ser usadas.
 
+### Filtro conservador da versão 1.2
+- Exclui extensões que não sejam arquivos raster comuns, como `.djvu`.
+- Não gera candidato automático para nomes de uma palavra.
+- Exige que todos os tokens do nome informado apareçam no título do arquivo; correspondências parciais são descartadas.
+- Mesmo com correspondência nominal completa, o resultado permanece como `HUMAN_REVIEW_REQUIRED`; não é uma confirmação de identidade.
+- Esse filtro pode deixar de encontrar fotos legítimas cujo título use apenas sobrenome, apelido ou nome abreviado. Nesse caso, a busca precisa de evidência externa adicional (por exemplo, dados estruturados de identificação), sem reduzir o critério de segurança por conveniência.
+
 ## 4. Aplicação no banco
 Esta versão não escreve no banco e não gera SQL de atualização. Depois da revisão, preparar um arquivo separado de aprovados com ID, página de origem, URL, autor e licença. A aplicação será uma etapa posterior, com confirmação explícita, sempre primeiro no projeto de teste.
 
