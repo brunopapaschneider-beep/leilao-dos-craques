@@ -48,10 +48,14 @@ def api(params, retries=5):
     raise RuntimeError("API retry loop ended unexpectedly")
 
 def license_status(short, url):
-    value = (short + " " + url).lower()
-    if any(x in value for x in BLOCKED_LICENSE):
+    value = norm(short + " " + url).replace(" ", "-")
+    # Non-commercial (NC) and no-derivatives (ND) variants are not accepted
+    # by this project's preliminary filter, including abbreviated CC labels.
+    if any(x in value for x in ("noncommercial", "non-commercial", "by-nc", "by-nd", "cc-nc", "cc-nd")):
         return "LICENSE_REVIEW_BLOCKED"
-    if any(x in value for x in ALLOWED_LICENSE):
+    if "cc0" in value or "public-domain" in value or "pdm" in value:
+        return "LICENSE_CANDIDATE_ALLOWED"
+    if any(x in value for x in ("cc-by-sa", "cc-by")):
         return "LICENSE_CANDIDATE_ALLOWED"
     return "LICENSE_UNCLEAR"
 
