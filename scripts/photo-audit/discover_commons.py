@@ -13,8 +13,8 @@ import urllib.error
 from pathlib import Path
 
 API = "https://commons.wikimedia.org/w/api.php"
-VERSION = "1.3"
-UA = "LeilaoDosCraquesPhotoAudit/1.3 (research and attribution review)"
+VERSION = "1.4"
+UA = "LeilaoDosCraquesPhotoAudit/1.4 (research and attribution review)"
 ALLOWED_LICENSE = ("cc0", "public domain", "cc by", "cc-by", "cc by-sa", "cc-by-sa", "pdm")
 BLOCKED_LICENSE = ("noncommercial", "non-commercial", "no derivatives", "nd ")
 RASTER_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".tif", ".tiff")
@@ -112,13 +112,37 @@ def main():
         structured_identity = bool(qid)
         term = ("haswbstatement:P180=" + qid) if structured_identity else ('"' + name + '"' + ((" " + club) if club else ""))
         try:
+            discovery_method = "COMMONS_P180" if structured_identity else "STRICT_TITLE_MATCH"
+            identity_method = "COMMONS_P180_QID_MATCH_REVIEW_CONTEXT" if structured_identity else ""
             found = api({
                 "action": "query", "generator": "search", "gsrsearch": term,
                 "gsrnamespace": 6, "gsrlimit": 8, "prop": "imageinfo",
                 "iiprop": "url|extmetadata|mime", "iiurlwidth": 800
             })
+            pages = found.get("query", {}).get("pages", [])
+            # If P180 has no file links, use a Commons category only when its
+            # Wikidata item is exactly the already verified player QID.
+            if structured_identity and not pages:
+                category = "Category:" + name.replace(" ", "_")
+                category_check = api({
+                    "action": "query", "titles": category, "prop": "pageprops"
+                })
+                category_pages = category_check.get("query", {}).get("pages", [])
+                category_qid = ""
+                if category_pages:
+                    category_qid = (category_pages[0].get("pageprops") or {}).get("wikibase_item", "")
+                if category_qid == qid:
+                    found = api({
+                        "action": "query", "generator": "categorymembers",
+                        "gcmtitle": category, "gcmtype": "file", "gcmlimit": 50,
+                        "prop": "imageinfo", "iiprop": "url|extmetadata|mime",
+                        "iiurlwidth": 800
+                    })
+                    pages = found.get("query", {}).get("pages", [])
+                    discovery_method = "COMMONS_CATEGORY_QID"
+                    identity_method = "COMMONS_CATEGORY_QID_MATCH_REVIEW_CONTEXT"
             accepted_for_player = 0
-            for page in found.get("query", {}).get("pages", []):
+            for page in pages:
                 title = page.get("title", "")
                 if not title.lower().endswith(RASTER_EXTENSIONS):
                     continue
@@ -144,7 +168,7 @@ def main():
                 accepted_for_player += 1
                 rows.append({
                     "player_id": pid, "player_name": name, "club": club,
-                    "wikidata_qid": qid, "discovery_method": "COMMONS_P180" if structured_identity else "STRICT_TITLE_MATCH",
+                    "wikidata_qid": qid, "discovery_method": discovery_method,
                     "commons_file": title,
                     "commons_page_url": "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"), safe=":_()'"),
                     "image_url": image_url, "thumbnail_url": info.get("thumburl", ""),
