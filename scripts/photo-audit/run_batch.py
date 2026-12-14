@@ -90,12 +90,12 @@ def main():
 
     digest = input_digest(source)
     checkpoint_path = Path(args.checkpoint)
-    state = {"version": 1, "mode": args.mode, "input_sha256": digest,
+    state = {"version": 2, "mode": args.mode, "input_sha256": digest,
              "processed": {}, "pending": {}}
     if checkpoint_path.is_file():
         try:
             saved = json.loads(checkpoint_path.read_text(encoding="utf-8"))
-            if saved.get("version") == 1 and saved.get("mode") == args.mode and saved.get("input_sha256") == digest:
+            if saved.get("version") == 2 and saved.get("mode") == args.mode and saved.get("input_sha256") == digest:
                 state = saved
             else:
                 print("Checkpoint incompatível com modo/CSV atual; iniciando checkpoint novo.")
