@@ -42,8 +42,21 @@ def name_match_score(player_name, labels, aliases):
     if target in names:
         return 100
     target_tokens = set(target.split())
-    # Jaccard avoids scoring a longer homonymous alias as an exact match.
     return max((round(100 * len(target_tokens & set(n.split())) / max(1, len(target_tokens | set(n.split())))) for n in names), default=0)
+
+def football_relevance(description):
+    """Classify only from Wikidata description; this is a triage hint, not identity proof."""
+    value = norm(description)
+    football_terms = (
+        "association football player", "footballer", "football player",
+        "soccer player", "jogador de futebol", "jogador profissional de futebol",
+        "futebolista", "association football manager",
+    )
+    if any(term in value for term in football_terms):
+        return "FOOTBALL_DESCRIPTION"
+    if not value:
+        return "DESCRIPTION_MISSING"
+    return "DESCRIPTION_NOT_FOOTBALL"
 
 def search_entities(name, language, limit=8, retries=4):
     params = urllib.parse.urlencode({
@@ -110,20 +123,22 @@ def main():
             description = item.get("description", "")
             aliases = extract_aliases(item.get("aliases", {}))
             score = name_match_score(name, [label], aliases)
+            relevance = football_relevance(description)
             rows.append({
                 "player_id": player_id, "player_name": name, "club": club,
                 "candidate_qid": qid, "candidate_label": label,
                 "candidate_description": description,
                 "candidate_aliases": " ; ".join(aliases),
                 "name_match_score": score,
+                "football_relevance": relevance,
                 "candidate_url": "https://www.wikidata.org/wiki/" + qid,
                 "review_status": "MANUAL_IDENTITY_REVIEW_REQUIRED",
-                "warning": "Sugestão de busca textual; não associar ao catálogo sem confirmar nascimento, clubes e identificadores externos."
+                "warning": "Sugestão textual. A descrição de futebol é apenas triagem; confirmar nascimento, clubes e identificadores externos antes de associar.",
             })
         print(f"[{index}/{len(players)}] {name}")
     columns = ["player_id", "player_name", "club", "candidate_qid", "candidate_label",
                "candidate_description", "candidate_aliases", "name_match_score",
-               "candidate_url", "review_status", "warning", "search_error"]
+               "football_relevance", "candidate_url", "review_status", "warning", "search_error"]
     with Path(args.output).open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=columns)
         writer.writeheader()
