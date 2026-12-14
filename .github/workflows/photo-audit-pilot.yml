@@ -12,11 +12,16 @@ on:
 permissions:
   contents: read
 
+# Prevent overlapping full pilots from competing for public API limits.
+concurrency:
+  group: photo-audit-pilot-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   commons-pilot:
     name: Discover Commons candidates (20 players)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - name: Checkout branch
         uses: actions/checkout@v4
@@ -26,23 +31,18 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run read-only Commons discovery
+      - name: Validate and run read-only Commons discovery
         working-directory: scripts/photo-audit
         run: |
-          python -m py_compile discover_commons.py suggest_qids.py
-          python -m unittest test_discover_commons.py test_suggest_qids.py
+          python -m py_compile discover_commons.py
+          python -m unittest test_discover_commons.py
           python discover_commons.py \
             --input piloto_fotos_20_jogadores.csv \
             --output resultado_piloto.csv \
             --limit 20 \
             --delay 1.5
-          python suggest_qids.py \
-            --input piloto_fotos_20_jogadores.csv \
-            --output sugestoes_qid.csv \
-            --limit 20 \
-            --delay 1.5
 
-      - name: Upload pilot results
+      - name: Upload Commons results
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -50,6 +50,30 @@ jobs:
           path: scripts/photo-audit/resultado_piloto.csv
           if-no-files-found: warn
           retention-days: 14
+
+  qid-suggestions:
+    name: Suggest Wikidata QIDs (20 players)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate and run read-only QID suggestions
+        working-directory: scripts/photo-audit
+        run: |
+          python -m py_compile suggest_qids.py
+          python -m unittest test_suggest_qids.py
+          python suggest_qids.py \
+            --input piloto_fotos_20_jogadores.csv \
+            --output sugestoes_qid.csv \
+            --limit 20 \
+            --delay 1.5
 
       - name: Upload QID suggestions
         if: always()
