@@ -1,5 +1,5 @@
 import unittest
-from suggest_qids import norm, valid_qid, name_match_score, extract_aliases, football_relevance
+from suggest_qids import norm, valid_qid, name_match_score, extract_aliases, football_relevance, review_priority
 
 class QidSuggestionRulesTest(unittest.TestCase):
     def test_normalizes_accents(self):
@@ -36,6 +36,18 @@ class QidSuggestionRulesTest(unittest.TestCase):
     def test_detects_football_descriptions(self):
         self.assertEqual(football_relevance("Brazilian association football player"), "FOOTBALL_DESCRIPTION")
         self.assertEqual(football_relevance("jogador de futebol brasileiro"), "FOOTBALL_DESCRIPTION")
+
+    def test_priority_one_requires_exact_name_and_football_description(self):
+        self.assertEqual(review_priority(100, "FOOTBALL_DESCRIPTION"), "P1_FOOTBALL_AND_EXACT_NAME")
+        self.assertNotEqual(review_priority(67, "FOOTBALL_DESCRIPTION"), "P1_FOOTBALL_AND_EXACT_NAME")
+
+    def test_priority_two_covers_partial_football_or_exact_missing_description(self):
+        self.assertEqual(review_priority(67, "FOOTBALL_DESCRIPTION"), "P2_REVIEW_CONTEXT")
+        self.assertEqual(review_priority(100, "DESCRIPTION_MISSING"), "P2_REVIEW_CONTEXT")
+
+    def test_priority_three_keeps_weak_or_non_football_candidates(self):
+        self.assertEqual(review_priority(100, "DESCRIPTION_NOT_FOOTBALL"), "P3_WEAK_OR_NON_FOOTBALL")
+        self.assertEqual(review_priority(20, "DESCRIPTION_MISSING"), "P3_WEAK_OR_NON_FOOTBALL")
 
     def test_flags_non_football_descriptions(self):
         self.assertEqual(football_relevance("researcher"), "DESCRIPTION_NOT_FOOTBALL")
