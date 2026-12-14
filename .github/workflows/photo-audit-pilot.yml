@@ -1,6 +1,12 @@
 name: Photo audit resumable batches
 
 on:
+  push:
+    branches:
+      - feature/robot-auditoria-fotos
+    paths:
+      - "scripts/photo-audit/**"
+      - ".github/workflows/photo-audit-pilot.yml"
   workflow_dispatch:
     inputs:
       batch_id:
@@ -33,7 +39,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-only:
+    if: github.event_name == 'push'
+    name: Validate code only (no API batch)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile and run all unit tests
+        run: |
+          python -m py_compile scripts/photo-audit/*.py
+          cd scripts/photo-audit
+          python -m unittest discover -v
+
   commons-batch:
+    if: github.event_name == 'workflow_dispatch'
     name: Commons discovery (resumable)
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -82,6 +106,7 @@ jobs:
           retention-days: 30
 
   qid-suggestions:
+    if: github.event_name == 'workflow_dispatch'
     name: Wikidata QID suggestions (resumable)
     runs-on: ubuntu-latest
     timeout-minutes: 180
