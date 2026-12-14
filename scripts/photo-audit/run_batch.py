@@ -11,8 +11,18 @@ import time
 from pathlib import Path
 
 SCRIPTS = {
-    "commons": ("discover_commons.py", "commons_candidates.csv"),
-    "qid": ("suggest_qids.py", "qid_suggestions.csv"),
+    "commons": ("discover_commons.py", "commons_candidates.csv", [
+        "player_id", "player_name", "club", "wikidata_qid", "discovery_method",
+        "commons_file", "commons_page_url", "image_url", "thumbnail_url", "author",
+        "credit", "license", "license_url", "commons_restrictions", "restriction_review",
+        "deletion_notice", "match_score", "identity_review", "license_review",
+        "review_status", "error"
+    ]),
+    "qid": ("suggest_qids.py", "qid_suggestions.csv", [
+        "player_id", "player_name", "club", "candidate_qid", "candidate_label",
+        "candidate_description", "candidate_aliases", "name_match_score",
+        "football_relevance", "candidate_url", "review_status", "warning", "search_error"
+    ]),
 }
 
 def player_id(row):
@@ -92,15 +102,14 @@ def main():
         except (ValueError, OSError):
             print("Checkpoint inválido; iniciando checkpoint novo.")
 
-    script_name, default_output = SCRIPTS[args.mode]
+    script_name, default_output, output_columns = SCRIPTS[args.mode]
     script_path = Path(__file__).resolve().parent / script_name
-    result_rows = []
     completed = state["processed"]
     pending = state.get("pending", {})
+
     for index, player in enumerate(players, 1):
         pid = player_id(player)
         if pid in completed:
-            result_rows.extend(completed[pid])
             print(f"[{index}/{len(players)}] {pid}: já concluído no checkpoint")
             continue
 
@@ -113,50 +122,49 @@ def main():
                 write_csv(one_input, input_columns, [player])
                 command = [sys.executable, str(script_path), "--input", str(one_input),
                            "--output", str(one_output), "--limit", "1", "--delay", "0"]
-                completed_process = subprocess.run(command, capture_output=True, text=True)
+                child = subprocess.run(command, capture_output=True, text=True)
                 if one_output.is_file():
                     _, last_rows = read_csv(one_output)
                 else:
-                    last_rows = [{"player_id": pid, "player_name": player.get("player_name") or player.get("name", ""),
+                    last_rows = [{"player_id": pid,
+                                  "player_name": player.get("player_name") or player.get("name", ""),
                                   "review_status": "SEARCH_ERROR",
-                                  "error": (completed_process.stderr or completed_process.stdout or "script did not create output")[:300]}]
+                                  "error": (child.stderr or child.stdout or "script did not create output")[:300]}]
                 has_error = any(row.get("review_status") == "SEARCH_ERROR" for row in last_rows)
-                if completed_process.returncode == 0 and not has_error:
+                if child.returncode == 0 and last_rows and not has_error:
                     break
             if attempt < args.retries:
                 wait = min(60, 5 * (2 ** (attempt - 1)))
                 print(f"{pid}: tentativa {attempt} falhou; nova tentativa em {wait}s", file=sys.stderr)
                 time.sleep(wait)
 
+        if not last_rows:
+            last_rows = [{"player_id": pid, "review_status": "SEARCH_ERROR",
+                          "error": "No result row returned by discovery script"}]
         if any(row.get("review_status") == "SEARCH_ERROR" for row in last_rows):
             pending[pid] = last_rows
             print(f"[{index}/{len(players)}] {pid}: pendente após {args.retries} tentativas", file=sys.stderr)
         else:
             completed[pid] = last_rows
             pending.pop(pid, None)
-        result_rows = []
-        for row in players:
-            key = player_id(row)
-            result_rows.extend(completed.get(key, pending.get(key, [])))
-        # Persist progress after every player, including failed records.
+
         state["processed"] = completed
         state["pending"] = pending
         save_state(checkpoint_path, state)
-        write_csv(args.output, list(last_rows[0].keys()) if last_rows else [], result_rows)
+        all_rows = []
+        for item in players:
+            key = player_id(item)
+            all_rows.extend(completed.get(key, pending.get(key, [])))
+        write_csv(args.output, output_columns, all_rows)
         print(f"[{index}/{len(players)}] {pid}: " + ("concluído" if pid in completed else "aguardando retomada"))
         if index < len(players):
             time.sleep(max(0, args.delay))
 
-    result_rows = []
-    columns = None
-    for player in players:
-        pid = player_id(player)
-        rows = completed.get(pid, pending.get(pid, []))
-        if rows and columns is None:
-            columns = list(rows[0].keys())
-        result_rows.extend(rows)
-    columns = columns or ["player_id", "review_status"]
-    write_csv(args.output, columns, result_rows)
+    all_rows = []
+    for item in players:
+        key = player_id(item)
+        all_rows.extend(completed.get(key, pending.get(key, [])))
+    write_csv(args.output, output_columns, all_rows)
     state["processed"] = completed
     state["pending"] = pending
     save_state(checkpoint_path, state)
