@@ -64,3 +64,25 @@ Esta versão não escreve no banco e não gera SQL de atualização. Depois da r
 - Não execute no banco de produção.
 - A API pode limitar consultas; em caso de erro, aguarde e repita lotes menores.
 - O Commons pode retornar homônimos, fotos históricas e metadados incompletos. A ferramenta não decide sozinha.
+
+
+## 6. Workflow de lotes com checkpoint
+
+O workflow `.github/workflows/photo-audit-pilot.yml` possui dois modos:
+
+- **Push na branch do PR:** executa somente compilação e testes unitários. Não consulta as APIs nem processa jogadores.
+- **Execução manual (Actions → Photo audit resumable batches → Run workflow):** processa o CSV selecionado, por padrão até 100 jogadores, em dois jobs independentes (Commons e Wikidata).
+
+Parâmetros da execução manual:
+- `batch_id`: identificador estável do lote, por exemplo `lote-01`.
+- `input_csv`: caminho do CSV dentro do repositório.
+- `batch_size`: máximo de jogadores; padrão 100.
+- `delay`: intervalo entre jogadores; padrão 1,5 segundo.
+
+O `run_batch.py` processa um jogador por vez e atualiza o CSV e o checkpoint após cada jogador. O checkpoint guarda os IDs concluídos e as falhas pendentes. IDs duplicados bloqueiam a execução. O SHA-256 do CSV é conferido antes de reutilizar o checkpoint; se o conteúdo do arquivo mudar, o checkpoint antigo não é reaproveitado.
+
+O checkpoint é preservado no cache do GitHub Actions, separado por lote e por modalidade (Commons/QID). Para retomar, execute novamente o mesmo `batch_id` com o mesmo CSV. Jogadores já concluídos são ignorados; falhas permanecem pendentes para nova tentativa. Use um novo `batch_id` para iniciar um processamento independente.
+
+Os jobs manuais são serializados para evitar lotes concorrentes. A execução de push é somente validação. O workflow permanece em modo somente leitura: não grava no Supabase, não aprova imagens e não altera produção.
+
+**Limitação operacional:** o checkpoint é salvo ao final de cada jogador e no encerramento do job. Uma interrupção abrupta do runner antes da etapa de salvamento do cache pode perder o progresso desde o último cache publicado; o CSV/checkpoint do artefato do run também deve ser preservado para auditoria. Antes de iniciar os oito lotes, validar uma execução manual controlada e uma retomada real a partir de checkpoint.
