@@ -34,6 +34,8 @@ O script consulta até oito resultados por atleta, com intervalo entre chamadas.
 
 ## 3. Busca estruturada por identidade (versão 1.3)
 
+O relatório QID inclui `review_priority` para ordenar a revisão humana: `P1_FOOTBALL_AND_EXACT_NAME` (descrição de futebol + nome exato), `P2_REVIEW_CONTEXT` (evidência parcial ou descrição ausente) e `P3_WEAK_OR_NON_FOOTBALL` (evidência fraca ou descrição não relacionada). Essa prioridade é apenas uma fila de triagem; **todos os candidatos continuam exigindo confirmação manual de identidade** e nenhum QID é aprovado automaticamente.
+
 O piloto 1.2 mostrou que exigir o nome completo no título elimina falsos positivos, mas também pode deixar de fora fotos legítimas. A versão 1.3 aceita uma coluna opcional `wikidata_qid` (por exemplo, `Q12345`) e consulta o Wikimedia Commons por `haswbstatement:P180=QID`, isto é, arquivos cujo dado estruturado "depicts" aponta para aquela entidade.
 
 **Condição obrigatória:** o QID precisa ser previamente conferido em uma fonte confiável e associado ao jogador correto. Não preencher QIDs por aproximação de nome. A presença de P180 é evidência estruturada mais forte que coincidência de título, mas ainda exige conferir visualmente a pessoa, contexto, época e licença.
