@@ -35,7 +35,7 @@ permissions:
 
 # Do not cancel a running batch when another dispatch arrives.
 concurrency:
-  group: photo-audit-${{ github.workflow }}-${{ inputs.batch_id || github.ref }}
+  group: photo-audit-${{ github.event_name == 'workflow_dispatch' && 'global-batch' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
