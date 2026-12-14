@@ -21,6 +21,18 @@ def norm(value):
 def valid_qid(value):
     return bool(re.fullmatch(r"Q[1-9][0-9]*", (value or "").strip().upper()))
 
+def extract_aliases(raw):
+    """Wikidata wbsearchentities returns aliases grouped by language."""
+    if isinstance(raw, dict):
+        values = []
+        for language_values in raw.values():
+            if isinstance(language_values, list):
+                values.extend(x for x in language_values if isinstance(x, str))
+        return values
+    if isinstance(raw, list):
+        return [x for x in raw if isinstance(x, str)]
+    return []
+
 def name_match_score(player_name, labels, aliases):
     target = norm(player_name)
     names = [norm(x) for x in [*labels, *aliases] if x]
@@ -75,7 +87,7 @@ def main():
         for qid, item in found.items():
             label = item.get("label", "")
             description = item.get("description", "")
-            aliases = [x.get("value", "") for x in item.get("aliases", [])]
+            aliases = extract_aliases(item.get("aliases", {}))
             score = name_match_score(name, [label], aliases)
             rows.append({
                 "player_id": player_id, "player_name": name, "club": club,
