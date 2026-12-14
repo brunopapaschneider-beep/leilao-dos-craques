@@ -1,12 +1,6 @@
 name: Photo audit resumable batches
 
 on:
-  push:
-    branches:
-      - feature/robot-auditoria-fotos
-    paths:
-      - "scripts/photo-audit/**"
-      - ".github/workflows/photo-audit-pilot.yml"
   workflow_dispatch:
     inputs:
       batch_id:
