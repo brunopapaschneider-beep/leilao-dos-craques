@@ -58,6 +58,15 @@ def football_relevance(description):
         return "DESCRIPTION_MISSING"
     return "DESCRIPTION_NOT_FOOTBALL"
 
+def review_priority(score, relevance):
+    """Rank candidates for human triage; never confirms identity or approves a QID."""
+    if relevance == "FOOTBALL_DESCRIPTION" and score == 100:
+        return "P1_FOOTBALL_AND_EXACT_NAME"
+    if relevance == "FOOTBALL_DESCRIPTION" or (score == 100 and relevance == "DESCRIPTION_MISSING"):
+        return "P2_REVIEW_CONTEXT"
+    return "P3_WEAK_OR_NON_FOOTBALL"
+
+
 def search_entities(name, language, limit=8, retries=4):
     params = urllib.parse.urlencode({
         "action": "wbsearchentities", "search": name, "language": language,
@@ -131,6 +140,7 @@ def main():
                 "candidate_aliases": " ; ".join(aliases),
                 "name_match_score": score,
                 "football_relevance": relevance,
+                "review_priority": review_priority(score, relevance),
                 "candidate_url": "https://www.wikidata.org/wiki/" + qid,
                 "review_status": "MANUAL_IDENTITY_REVIEW_REQUIRED",
                 "warning": "Sugestão textual. A descrição de futebol é apenas triagem; confirmar nascimento, clubes e identificadores externos antes de associar.",
@@ -138,7 +148,7 @@ def main():
         print(f"[{index}/{len(players)}] {name}")
     columns = ["player_id", "player_name", "club", "candidate_qid", "candidate_label",
                "candidate_description", "candidate_aliases", "name_match_score",
-               "football_relevance", "candidate_url", "review_status", "warning", "search_error"]
+               "football_relevance", "review_priority", "candidate_url", "review_status", "warning", "search_error"]
     with Path(args.output).open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=columns)
         writer.writeheader()
