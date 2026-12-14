@@ -1,4 +1,4 @@
-name: Photo audit batch 100
+name: Photo audit resumable batches
 
 on:
   push:
@@ -8,78 +8,129 @@ on:
       - "scripts/photo-audit/**"
       - ".github/workflows/photo-audit-pilot.yml"
   workflow_dispatch:
+    inputs:
+      batch_id:
+        description: "Identificador do lote (ex.: lote-01)"
+        required: true
+        default: "lote-01"
+        type: string
+      input_csv:
+        description: "CSV do lote dentro de scripts/photo-audit/"
+        required: true
+        default: "scripts/photo-audit/lote_01_100_jogadores.csv"
+        type: string
+      batch_size:
+        description: "Quantidade máxima de jogadores"
+        required: true
+        default: "100"
+        type: string
+      delay:
+        description: "Intervalo entre jogadores (segundos)"
+        required: true
+        default: "1.5"
+        type: string
 
 permissions:
   contents: read
 
-# Prevent overlapping batches from competing for public API limits.
+# Do not cancel a running batch when another dispatch arrives.
 concurrency:
-  group: photo-audit-batch-${{ github.ref }}
-  cancel-in-progress: true
+  group: photo-audit-${{ github.workflow }}-${{ inputs.batch_id || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   commons-batch:
-    name: Discover Commons candidates (100 players)
+    name: Commons discovery (resumable)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 180
+    env:
+      BATCH_ID: ${{ inputs.batch_id || 'lote-01' }}
+      INPUT_CSV: ${{ inputs.input_csv || 'scripts/photo-audit/lote_01_100_jogadores.csv' }}
+      BATCH_SIZE: ${{ inputs.batch_size || '100' }}
+      DELAY: ${{ inputs.delay || '1.5' }}
+      STATE_DIR: .photo-audit-state/${{ inputs.batch_id || 'lote-01' }}/commons
     steps:
       - name: Checkout branch
         uses: actions/checkout@v4
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Validate and run read-only Commons discovery
-        working-directory: scripts/photo-audit
+      - name: Restore Commons checkpoint
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.STATE_DIR }}
+          key: ${{ runner.os }}-photo-audit-${{ env.BATCH_ID }}-commons-${{ hashFiles(env.INPUT_CSV) }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ runner.os }}-photo-audit-${{ env.BATCH_ID }}-commons-${{ hashFiles(env.INPUT_CSV) }}-
+      - name: Validate and run resumable Commons discovery
         run: |
-          python -m py_compile discover_commons.py
+          python -m py_compile scripts/photo-audit/discover_commons.py scripts/photo-audit/run_batch.py
+          cd scripts/photo-audit
           python -m unittest test_discover_commons.py
-          python discover_commons.py \
-            --input lote_01_100_jogadores.csv \
-            --output resultado_lote_01.csv \
-            --limit 100 \
-            --delay 1.5
-
-      - name: Upload Commons results
+          cd ../..
+          python scripts/photo-audit/run_batch.py --mode commons --input "$INPUT_CSV" --output "resultado_${BATCH_ID}_commons.csv" --checkpoint "$STATE_DIR/checkpoint.json" --limit "$BATCH_SIZE" --delay "$DELAY"
+      - name: Save Commons checkpoint
+        if: always() && hashFiles('.photo-audit-state/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.STATE_DIR }}
+          key: ${{ runner.os }}-photo-audit-${{ env.BATCH_ID }}-commons-${{ hashFiles(env.INPUT_CSV) }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Upload Commons results and checkpoint
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: resultado-fotos-lote-01-100
-          path: scripts/photo-audit/resultado_lote_01.csv
+          name: resultado-${{ inputs.batch_id || 'lote-01' }}-commons
+          path: |
+            resultado_${{ inputs.batch_id || 'lote-01' }}_commons.csv
+            .photo-audit-state/${{ inputs.batch_id || 'lote-01' }}/commons/checkpoint.json
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 30
 
   qid-suggestions:
-    name: Suggest Wikidata QIDs (100 players)
+    name: Wikidata QID suggestions (resumable)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 180
+    env:
+      BATCH_ID: ${{ inputs.batch_id || 'lote-01' }}
+      INPUT_CSV: ${{ inputs.input_csv || 'scripts/photo-audit/lote_01_100_jogadores.csv' }}
+      BATCH_SIZE: ${{ inputs.batch_size || '100' }}
+      DELAY: ${{ inputs.delay || '1.5' }}
+      STATE_DIR: .photo-audit-state/${{ inputs.batch_id || 'lote-01' }}/qid
     steps:
       - name: Checkout branch
         uses: actions/checkout@v4
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Validate and run read-only QID suggestions
-        working-directory: scripts/photo-audit
+      - name: Restore QID checkpoint
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.STATE_DIR }}
+          key: ${{ runner.os }}-photo-audit-${{ env.BATCH_ID }}-qid-${{ hashFiles(env.INPUT_CSV) }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ runner.os }}-photo-audit-${{ env.BATCH_ID }}-qid-${{ hashFiles(env.INPUT_CSV) }}-
+      - name: Validate and run resumable QID suggestions
         run: |
-          python -m py_compile suggest_qids.py
+          python -m py_compile scripts/photo-audit/suggest_qids.py scripts/photo-audit/run_batch.py
+          cd scripts/photo-audit
           python -m unittest test_suggest_qids.py
-          python suggest_qids.py \
-            --input lote_01_100_jogadores.csv \
-            --output sugestoes_qid_lote_01.csv \
-            --limit 100 \
-            --delay 1.5
-
-      - name: Upload QID results
+          cd ../..
+          python scripts/photo-audit/run_batch.py --mode qid --input "$INPUT_CSV" --output "resultado_${BATCH_ID}_qid.csv" --checkpoint "$STATE_DIR/checkpoint.json" --limit "$BATCH_SIZE" --delay "$DELAY"
+      - name: Save QID checkpoint
+        if: always() && hashFiles('.photo-audit-state/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.STATE_DIR }}
+          key: ${{ runner.os }}-photo-audit-${{ env.BATCH_ID }}-qid-${{ hashFiles(env.INPUT_CSV) }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Upload QID results and checkpoint
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sugestoes-qid-lote-01-100
-          path: scripts/photo-audit/sugestoes_qid_lote_01.csv
+          name: sugestoes-${{ inputs.batch_id || 'lote-01' }}-qid
+          path: |
+            resultado_${{ inputs.batch_id || 'lote-01' }}_qid.csv
+            .photo-audit-state/${{ inputs.batch_id || 'lote-01' }}/qid/checkpoint.json
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 30
