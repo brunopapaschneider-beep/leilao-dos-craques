@@ -12,12 +12,12 @@ on:
       batch_id:
         description: "Identificador do lote (ex.: lote-01)"
         required: true
-        default: "lote-05"
+        default: "lote-06"
         type: string
       input_csv:
         description: "CSV do lote dentro de scripts/photo-audit/"
         required: true
-        default: "scripts/photo-audit/lote_05_100_jogadores.csv"
+        default: "scripts/photo-audit/lote_06_100_jogadores.csv"
         type: string
       batch_size:
         description: "Quantidade máxima de jogadores"
@@ -62,11 +62,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      BATCH_ID: ${{ inputs.batch_id || 'lote-05' }}
-      INPUT_CSV: ${{ inputs.input_csv || 'scripts/photo-audit/lote_05_100_jogadores.csv' }}
+      BATCH_ID: ${{ inputs.batch_id || 'lote-06' }}
+      INPUT_CSV: ${{ inputs.input_csv || 'scripts/photo-audit/lote_06_100_jogadores.csv' }}
       BATCH_SIZE: ${{ inputs.batch_size || '100' }}
       DELAY: ${{ inputs.delay || '1.5' }}
-      STATE_DIR: .photo-audit-state/${{ inputs.batch_id || 'lote-05' }}/commons
+      STATE_DIR: .photo-audit-state/${{ inputs.batch_id || 'lote-06' }}/commons
     steps:
       - name: Checkout branch
         uses: actions/checkout@v4
@@ -98,10 +98,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: resultado-${{ inputs.batch_id || 'lote-05' }}-commons
+          name: resultado-${{ inputs.batch_id || 'lote-06' }}-commons
           path: |
-            resultado_${{ inputs.batch_id || 'lote-05' }}_commons.csv
-            .photo-audit-state/${{ inputs.batch_id || 'lote-05' }}/commons/checkpoint.json
+            resultado_${{ inputs.batch_id || 'lote-06' }}_commons.csv
+            .photo-audit-state/${{ inputs.batch_id || 'lote-06' }}/commons/checkpoint.json
           if-no-files-found: warn
           retention-days: 30
 
@@ -111,11 +111,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      BATCH_ID: ${{ inputs.batch_id || 'lote-05' }}
-      INPUT_CSV: ${{ inputs.input_csv || 'scripts/photo-audit/lote_05_100_jogadores.csv' }}
+      BATCH_ID: ${{ inputs.batch_id || 'lote-06' }}
+      INPUT_CSV: ${{ inputs.input_csv || 'scripts/photo-audit/lote_06_100_jogadores.csv' }}
       BATCH_SIZE: ${{ inputs.batch_size || '100' }}
       DELAY: ${{ inputs.delay || '1.5' }}
-      STATE_DIR: .photo-audit-state/${{ inputs.batch_id || 'lote-05' }}/qid
+      STATE_DIR: .photo-audit-state/${{ inputs.batch_id || 'lote-06' }}/qid
     steps:
       - name: Checkout branch
         uses: actions/checkout@v4
@@ -147,9 +147,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sugestoes-${{ inputs.batch_id || 'lote-05' }}-qid
+          name: sugestoes-${{ inputs.batch_id || 'lote-06' }}-qid
           path: |
-            resultado_${{ inputs.batch_id || 'lote-05' }}_qid.csv
-            .photo-audit-state/${{ inputs.batch_id || 'lote-05' }}/qid/checkpoint.json
+            resultado_${{ inputs.batch_id || 'lote-06' }}_qid.csv
+            .photo-audit-state/${{ inputs.batch_id || 'lote-06' }}/qid/checkpoint.json
           if-no-files-found: warn
           retention-days: 30
