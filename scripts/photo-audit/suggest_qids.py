@@ -42,7 +42,8 @@ def name_match_score(player_name, labels, aliases):
     if target in names:
         return 100
     target_tokens = set(target.split())
-    return max((round(100 * len(target_tokens & set(n.split())) / max(1, len(target_tokens))) for n in names), default=0)
+    # Jaccard avoids scoring a longer homonymous alias as an exact match.
+    return max((round(100 * len(target_tokens & set(n.split())) / max(1, len(target_tokens | set(n.split())))) for n in names), default=0)
 
 def search_entities(name, language, limit=8, retries=4):
     params = urllib.parse.urlencode({
