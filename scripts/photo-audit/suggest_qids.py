@@ -6,6 +6,7 @@ import json
 import re
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -43,25 +44,38 @@ def name_match_score(player_name, labels, aliases):
     target_tokens = set(target.split())
     return max((round(100 * len(target_tokens & set(n.split())) / max(1, len(target_tokens))) for n in names), default=0)
 
-def search_entities(name, language, limit=8):
+def search_entities(name, language, limit=8, retries=4):
     params = urllib.parse.urlencode({
         "action": "wbsearchentities", "search": name, "language": language,
         "uselang": language, "type": "item", "limit": limit, "format": "json"
     })
     request = urllib.request.Request(API + "?" + params, headers={"User-Agent": UA})
-    with urllib.request.urlopen(request, timeout=20) as response:
-        return json.loads(response.read().decode("utf-8")).get("search", [])
+    for attempt in range(retries + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.loads(response.read().decode("utf-8")).get("search", [])
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (429, 503) or attempt >= retries:
+                raise
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            try:
+                wait = float(retry_after) if retry_after else min(60, 5 * (2 ** attempt))
+            except (TypeError, ValueError):
+                wait = min(60, 5 * (2 ** attempt))
+            print(f"HTTP {exc.code} em Wikidata; nova tentativa em {wait:.0f}s")
+            time.sleep(max(1, wait))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True)
     parser.add_argument("--output", default="qid_suggestions.csv")
     parser.add_argument("--limit", type=int, default=20)
-    parser.add_argument("--delay", type=float, default=0.5)
+    parser.add_argument("--delay", type=float, default=1.5, help="Intervalo mínimo entre consultas ao Wikidata")
     args = parser.parse_args()
     with Path(args.input).open(encoding="utf-8-sig", newline="") as stream:
         players = list(csv.DictReader(stream))[:args.limit]
     rows = []
+    last_request = 0.0
     for index, player in enumerate(players, 1):
         player_id = (player.get("player_id") or player.get("id") or "").strip()
         name = (player.get("player_name") or player.get("name") or "").strip()
@@ -74,11 +88,17 @@ def main():
         errors = []
         for language in ("pt", "en"):
             try:
-                for item in search_entities(name, language):
+                wait = args.delay - (time.monotonic() - last_request)
+                if last_request and wait > 0:
+                    time.sleep(wait)
+                found_items = search_entities(name, language)
+                last_request = time.monotonic()
+                for item in found_items:
                     qid = item.get("id", "")
                     if valid_qid(qid):
                         found[qid] = item
             except Exception as exc:
+                last_request = time.monotonic()
                 errors.append(language + ": " + str(exc)[:160])
         if not found:
             rows.append({"player_id": player_id, "player_name": name, "club": club,
@@ -100,8 +120,6 @@ def main():
                 "warning": "Sugestão de busca textual; não associar ao catálogo sem confirmar nascimento, clubes e identificadores externos."
             })
         print(f"[{index}/{len(players)}] {name}")
-        if index < len(players):
-            time.sleep(max(0, args.delay))
     columns = ["player_id", "player_name", "club", "candidate_qid", "candidate_label",
                "candidate_description", "candidate_aliases", "name_match_score",
                "candidate_url", "review_status", "warning", "search_error"]
