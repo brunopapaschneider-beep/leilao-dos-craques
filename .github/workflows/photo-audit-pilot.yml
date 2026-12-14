@@ -1,4 +1,4 @@
-name: Photo audit pilot
+name: Photo audit batch 100
 
 on:
   push:
@@ -12,16 +12,16 @@ on:
 permissions:
   contents: read
 
-# Prevent overlapping full pilots from competing for public API limits.
+# Prevent overlapping batches from competing for public API limits.
 concurrency:
-  group: photo-audit-pilot-${{ github.ref }}
+  group: photo-audit-batch-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  commons-pilot:
-    name: Discover Commons candidates (20 players)
+  commons-batch:
+    name: Discover Commons candidates (100 players)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - name: Checkout branch
         uses: actions/checkout@v4
@@ -37,24 +37,24 @@ jobs:
           python -m py_compile discover_commons.py
           python -m unittest test_discover_commons.py
           python discover_commons.py \
-            --input piloto_fotos_20_jogadores.csv \
-            --output resultado_piloto.csv \
-            --limit 20 \
+            --input lote_01_100_jogadores.csv \
+            --output resultado_lote_01.csv \
+            --limit 100 \
             --delay 1.5
 
       - name: Upload Commons results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: resultado-piloto-fotos-20
-          path: scripts/photo-audit/resultado_piloto.csv
+          name: resultado-fotos-lote-01-100
+          path: scripts/photo-audit/resultado_lote_01.csv
           if-no-files-found: warn
           retention-days: 14
 
   qid-suggestions:
-    name: Suggest Wikidata QIDs (20 players)
+    name: Suggest Wikidata QIDs (100 players)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - name: Checkout branch
         uses: actions/checkout@v4
@@ -70,16 +70,16 @@ jobs:
           python -m py_compile suggest_qids.py
           python -m unittest test_suggest_qids.py
           python suggest_qids.py \
-            --input piloto_fotos_20_jogadores.csv \
-            --output sugestoes_qid.csv \
-            --limit 20 \
+            --input lote_01_100_jogadores.csv \
+            --output sugestoes_qid_lote_01.csv \
+            --limit 100 \
             --delay 1.5
 
-      - name: Upload QID suggestions
+      - name: Upload QID results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sugestoes-qid-20-jogadores
-          path: scripts/photo-audit/sugestoes_qid.csv
+          name: sugestoes-qid-lote-01-100
+          path: scripts/photo-audit/sugestoes_qid_lote_01.csv
           if-no-files-found: warn
           retention-days: 14
