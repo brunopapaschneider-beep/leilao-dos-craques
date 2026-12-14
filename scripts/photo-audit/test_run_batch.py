@@ -33,5 +33,74 @@ class ResumableBatchHelpersTest(unittest.TestCase):
             self.assertEqual(columns, ["player_id", "review_status"])
             self.assertEqual(loaded, rows)
 
+
+    def test_runner_resumes_only_pending_players_after_interruption(self):
+        import csv
+        import json
+        import sys
+        from unittest.mock import patch
+        import run_batch
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "players.csv"
+            output = root / "results.csv"
+            checkpoint = root / "checkpoint.json"
+            with source.open("w", encoding="utf-8", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=["id", "player_name", "club"])
+                writer.writeheader()
+                writer.writerows([
+                    {"id": "p1", "player_name": "Player One", "club": "Club A"},
+                    {"id": "p2", "player_name": "Player Two", "club": "Club B"},
+                ])
+
+            calls = []
+            def fake_child(command, capture_output, text):
+                input_path = Path(command[command.index("--input") + 1])
+                output_path = Path(command[command.index("--output") + 1])
+                with input_path.open(encoding="utf-8-sig", newline="") as stream:
+                    player = next(csv.DictReader(stream))
+                pid = player["id"]
+                calls.append(pid)
+                failed = pid == "p2" and len(calls) == 2
+                columns = run_batch.SCRIPTS["commons"][2]
+                row = {
+                    "player_id": pid,
+                    "player_name": player["player_name"],
+                    "review_status": "SEARCH_ERROR" if failed else "HUMAN_REVIEW_REQUIRED",
+                }
+                with output_path.open("w", encoding="utf-8-sig", newline="") as stream:
+                    writer = csv.DictWriter(stream, fieldnames=columns)
+                    writer.writeheader()
+                    writer.writerow(row)
+                return type("Completed", (), {
+                    "returncode": 1 if failed else 0,
+                    "stdout": "",
+                    "stderr": "temporary error" if failed else "",
+                })()
+
+            args = [
+                "run_batch.py", "--mode", "commons", "--input", str(source),
+                "--output", str(output), "--checkpoint", str(checkpoint),
+                "--limit", "2", "--delay", "0", "--retries", "1",
+            ]
+            with patch.object(sys, "argv", args), patch.object(run_batch.subprocess, "run", side_effect=fake_child), patch.object(run_batch.time, "sleep"):
+                self.assertEqual(run_batch.main(), 1)
+
+            saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+            self.assertEqual(set(saved["processed"]), {"p1"})
+            self.assertEqual(set(saved["pending"]), {"p2"})
+            self.assertEqual(calls, ["p1", "p2"])
+
+            with patch.object(sys, "argv", args), patch.object(run_batch.subprocess, "run", side_effect=fake_child), patch.object(run_batch.time, "sleep"):
+                self.assertEqual(run_batch.main(), 0)
+
+            saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+            self.assertEqual(set(saved["processed"]), {"p1", "p2"})
+            self.assertEqual(saved["pending"], {})
+            self.assertEqual(calls, ["p1", "p2", "p2"])
+            _, rows = run_batch.read_csv(output)
+            self.assertEqual({row["player_id"] for row in rows}, {"p1", "p2"})
+
 if __name__ == "__main__":
     unittest.main()
