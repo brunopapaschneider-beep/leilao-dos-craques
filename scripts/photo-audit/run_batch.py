@@ -76,8 +76,8 @@ def main():
     if not players:
         print("CSV sem jogadores.", file=sys.stderr)
         return 2
-    if args.limit < 1 or args.retries < 1:
-        print("--limit e --retries devem ser positivos.", file=sys.stderr)
+    if args.limit < 1 or args.retries < 1 or args.delay < 0:
+        print("--limit e --retries devem ser positivos; --delay não pode ser negativo.", file=sys.stderr)
         return 2
     players = players[:args.limit]
     ids = [player_id(row) for row in players]
@@ -120,8 +120,11 @@ def main():
                 one_input = temp / "one_player.csv"
                 one_output = temp / default_output
                 write_csv(one_input, input_columns, [player])
+                # QID performs two Wikidata requests per player (pt/en). Preserve
+                # the configured minimum interval between those API requests too.
+                child_delay = args.delay if args.mode == "qid" else 0
                 command = [sys.executable, str(script_path), "--input", str(one_input),
-                           "--output", str(one_output), "--limit", "1", "--delay", "0"]
+                           "--output", str(one_output), "--limit", "1", "--delay", str(child_delay)]
                 child = subprocess.run(command, capture_output=True, text=True)
                 if one_output.is_file():
                     _, last_rows = read_csv(one_output)
