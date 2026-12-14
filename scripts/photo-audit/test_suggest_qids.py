@@ -1,5 +1,5 @@
 import unittest
-from suggest_qids import norm, valid_qid, name_match_score, extract_aliases
+from suggest_qids import norm, valid_qid, name_match_score, extract_aliases, football_relevance
 
 class QidSuggestionRulesTest(unittest.TestCase):
     def test_normalizes_accents(self):
@@ -32,6 +32,16 @@ class QidSuggestionRulesTest(unittest.TestCase):
 
     def test_empty_name_has_zero_score(self):
         self.assertEqual(name_match_score("", ["Player"], []), 0)
+
+    def test_detects_football_descriptions(self):
+        self.assertEqual(football_relevance("Brazilian association football player"), "FOOTBALL_DESCRIPTION")
+        self.assertEqual(football_relevance("jogador de futebol brasileiro"), "FOOTBALL_DESCRIPTION")
+
+    def test_flags_non_football_descriptions(self):
+        self.assertEqual(football_relevance("researcher"), "DESCRIPTION_NOT_FOOTBALL")
+
+    def test_missing_description_is_not_assumed_football(self):
+        self.assertEqual(football_relevance(""), "DESCRIPTION_MISSING")
 
 if __name__ == "__main__":
     unittest.main()
