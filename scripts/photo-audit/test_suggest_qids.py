@@ -1,5 +1,5 @@
 import unittest
-from suggest_qids import norm, valid_qid, name_match_score
+from suggest_qids import norm, valid_qid, name_match_score, extract_aliases
 
 class QidSuggestionRulesTest(unittest.TestCase):
     def test_normalizes_accents(self):
@@ -15,6 +15,15 @@ class QidSuggestionRulesTest(unittest.TestCase):
 
     def test_partial_match_is_not_exact(self):
         self.assertLess(name_match_score("Ricardo Silva", ["Ricardo"], []), 100)
+
+    def test_extracts_aliases_grouped_by_language(self):
+        self.assertEqual(
+            extract_aliases({"pt": ["Francis Amuzu"], "en": ["Francis Apelete Amuzu"]}),
+            ["Francis Amuzu", "Francis Apelete Amuzu"],
+        )
+
+    def test_extracts_empty_aliases(self):
+        self.assertEqual(extract_aliases({}), [])
 
     def test_empty_name_has_zero_score(self):
         self.assertEqual(name_match_score("", ["Player"], []), 0)
