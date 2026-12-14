@@ -81,7 +81,7 @@ Parâmetros da execução manual:
 - `batch_size`: máximo de jogadores; padrão 100.
 - `delay`: intervalo entre jogadores; padrão 1,5 segundo.
 
-O `run_batch.py` processa um jogador por vez e atualiza o CSV e o checkpoint após cada jogador. O checkpoint guarda os IDs concluídos e as falhas pendentes. IDs duplicados bloqueiam a execução. O SHA-256 do CSV é conferido antes de reutilizar o checkpoint; se o conteúdo do arquivo mudar, o checkpoint antigo não é reaproveitado.
+O `run_batch.py` processa um jogador por vez e atualiza o CSV e o checkpoint após cada jogador. O checkpoint guarda os IDs concluídos e as falhas pendentes. IDs duplicados bloqueiam a execução. O SHA-256 do CSV é conferido antes de reutilizar o checkpoint; se o conteúdo do arquivo mudar, o checkpoint antigo não é reaproveitado. O checkpoint também tem versão de esquema; quando o formato dos resultados muda, checkpoints antigos são descartados para não produzir colunas novas vazias.
 
 O checkpoint é preservado no cache do GitHub Actions, separado por lote e por modalidade (Commons/QID). Para retomar, execute novamente o mesmo `batch_id` com o mesmo CSV. Jogadores já concluídos são ignorados; falhas permanecem pendentes para nova tentativa. Use um novo `batch_id` para iniciar um processamento independente.
 
