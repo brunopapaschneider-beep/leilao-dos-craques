@@ -10,8 +10,13 @@ class QidSuggestionRulesTest(unittest.TestCase):
         self.assertFalse(valid_qid("Q0"))
         self.assertFalse(valid_qid("123"))
 
-    def test_exact_alias_match(self):
-        self.assertEqual(name_match_score("Francis Amuzu", ["Amuzu"], ["Francis Apelete Amuzu"]), 100)
+    def test_longer_alias_is_not_scored_as_exact_match(self):
+        score = name_match_score("Francis Amuzu", ["Amuzu"], ["Francis Apelete Amuzu"])
+        self.assertGreater(score, 0)
+        self.assertLess(score, 100)
+
+    def test_exact_name_match_scores_100(self):
+        self.assertEqual(name_match_score("Francis Amuzu", ["Francis Amuzu"], []), 100)
 
     def test_partial_match_is_not_exact(self):
         self.assertLess(name_match_score("Ricardo Silva", ["Ricardo"], []), 100)
