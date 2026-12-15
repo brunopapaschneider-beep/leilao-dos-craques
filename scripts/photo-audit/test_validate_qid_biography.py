@@ -1,5 +1,5 @@
 import unittest
-from validate_qid_biography import qid_value, time_value, chunks, birth_date_quality, normalize_catalog_birth_date, compare_birth_dates, compare_nationality
+from validate_qid_biography import qid_value, time_value, chunks, birth_date_quality, normalize_catalog_birth_date, compare_birth_dates, compare_nationality, monolingual_claim_values
 
 class BiographyHelpersTest(unittest.TestCase):
     def test_qid_value(self):
@@ -40,6 +40,20 @@ class BiographyHelpersTest(unittest.TestCase):
 
     def test_nationality_nonmatching_label_is_not_inferred(self):
         self.assertEqual(compare_nationality("Brasil", ["Brazilian"]), "NO_EXACT_TEXT_MATCH")
+
+    def test_nationality_explicit_demonym_can_match(self):
+        self.assertEqual(compare_nationality("Brazilian", ["Brasil", "Brazilian"]), "EXACT_TEXT_MATCH")
+
+    def test_monolingual_demonym_claims_pt_en_only(self):
+        entity={"claims":{"P1549":[
+            {"mainsnak":{"datavalue":{"value":{"text":"Brasileiro","language":"pt"}}}},
+            {"mainsnak":{"datavalue":{"value":{"text":"Brazilian","language":"en"}}}},
+            {"mainsnak":{"datavalue":{"value":{"text":"Brésilien","language":"fr"}}}},
+        ]}}
+        self.assertEqual(monolingual_claim_values(entity,"P1549"),["Brasileiro","Brazilian"])
+
+    def test_monolingual_demonym_missing_claims(self):
+        self.assertEqual(monolingual_claim_values({}, "P1549"), [])
 
     def test_chunks(self):
         self.assertEqual(list(chunks([1,2,3],2)),[[1,2],[3]])
