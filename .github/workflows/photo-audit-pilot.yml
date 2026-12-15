@@ -274,7 +274,7 @@ jobs:
 
   qid-biography-all-batches:
     if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[run-photo-audit] EXECUTE_QID_BIOGRAPHY')
-    name: QID biography — \${{ matrix.batch_id }}
+    name: QID biography — ${{ matrix.batch_id }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -290,11 +290,11 @@ jobs:
       - name: Download source QID artifact
         uses: actions/download-artifact@v4
         with:
-          name: sugestoes-\${{ matrix.batch_id }}-qid
+          name: sugestoes-${{ matrix.batch_id }}-qid
           path: source
-          repository: \${{ github.repository }}
+          repository: ${{ github.repository }}
           run-id: "49547862584"
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Validate and enrich Wikidata biography context
         run: |
           python -m py_compile scripts/photo-audit/validate_qid_biography.py
@@ -302,13 +302,13 @@ jobs:
           python -m unittest test_validate_qid_biography.py
           cd ../..
           python scripts/photo-audit/validate_qid_biography.py \
-            --input "source/resultado_\${{ matrix.batch_id }}_qid.csv" \
-            --output "qid_biography_\${{ matrix.batch_id }}.csv" \
+            --input "source/resultado_${{ matrix.batch_id }}_qid.csv" \
+            --output "qid_biography_${{ matrix.batch_id }}.csv" \
             --delay 1
       - name: Upload biographical context
         uses: actions/upload-artifact@v4
         with:
-          name: qid-biography-\${{ matrix.batch_id }}
-          path: qid_biography_\${{ matrix.batch_id }}.csv
+          name: qid-biography-${{ matrix.batch_id }}
+          path: qid_biography_${{ matrix.batch_id }}.csv
           if-no-files-found: error
           retention-days: 30
