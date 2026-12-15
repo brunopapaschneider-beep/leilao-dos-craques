@@ -41,6 +41,10 @@ class BiographyHelpersTest(unittest.TestCase):
     def test_nationality_nonmatching_label_is_not_inferred(self):
         self.assertEqual(compare_nationality("Brasil", ["Brazilian"]), "NO_EXACT_TEXT_MATCH")
 
+    def test_explicit_denmark_country_alias(self):
+        self.assertEqual(compare_nationality("Dinamarca", ["Reino da Dinamarca"]), "EXPLICIT_COUNTRY_ALIAS_MATCH")
+        self.assertEqual(compare_nationality("Dinamarca", ["Kingdom of Denmark"]), "EXPLICIT_COUNTRY_ALIAS_MATCH")
+
     def test_nationality_explicit_demonym_can_match(self):
         self.assertEqual(compare_nationality("Brazilian", ["Brasil", "Brazilian"]), "EXACT_TEXT_MATCH")
 
