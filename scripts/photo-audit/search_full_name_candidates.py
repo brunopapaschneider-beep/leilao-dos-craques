@@ -6,6 +6,7 @@ import json
 import time
 import urllib.parse
 import urllib.request
+import urllib.error
 from pathlib import Path
 
 API = "https://www.wikidata.org/w/api.php"
@@ -15,8 +16,20 @@ UA = "LeilaoDosCraquesFullNameReview/1.0 (read-only identity research)"
 def api(params):
     query = urllib.parse.urlencode({"action": "wbsearchentities", "format": "json", **params})
     request = urllib.request.Request(API + "?" + query, headers={"User-Agent": UA})
-    with urllib.request.urlopen(request, timeout=35) as response:
-        return json.loads(response.read().decode("utf-8"))
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(request, timeout=35) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (429, 500, 502, 503, 504) or attempt == 5:
+                raise
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            try:
+                wait_seconds = float(retry_after) if retry_after else min(15 * (2 ** attempt), 90)
+            except (TypeError, ValueError):
+                wait_seconds = min(15 * (2 ** attempt), 90)
+            print(f"Wikidata HTTP {exc.code}; retry {attempt + 1}/5 after {wait_seconds:.0f}s.")
+            time.sleep(wait_seconds)
 
 
 def search_full_names(input_path, output_path, delay=0.4, limit=10):
@@ -41,12 +54,15 @@ def search_full_names(input_path, output_path, delay=0.4, limit=10):
                 if not qid or qid in seen:
                     continue
                 seen.add(qid)
+                aliases = item.get("aliases", []) or []
+                if aliases and isinstance(aliases[0], dict):
+                    aliases = [alias.get("value", "") for alias in aliases]
                 output.append({
                     **player,
                     "candidate_qid": qid,
                     "candidate_label": item.get("label", ""),
                     "candidate_description": item.get("description", ""),
-                    "candidate_aliases": " | ".join(item.get("aliases", []) or []),
+                    "candidate_aliases": " | ".join(str(alias) for alias in aliases if alias),
                     "review_priority": "P2_REVIEW_CONTEXT",
                     "candidate_url": item.get("concepturi", f"https://www.wikidata.org/wiki/{qid}"),
                     "search_language": language,
