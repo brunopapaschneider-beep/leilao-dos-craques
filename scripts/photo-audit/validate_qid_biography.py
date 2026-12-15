@@ -5,6 +5,7 @@ from pathlib import Path
 
 API = "https://www.wikidata.org/w/api.php"
 UA = "LeilaoDosCraquesIdentityReview/1.0 (read-only research)"
+VERSION = "1.0.1"  # Workflow-triggered full-catalog enrichment
 PROPS = {"P569":"birth_date","P19":"birthplace","P27":"nationality","P106":"occupation","P54":"teams","P1532":"representative_for"}
 
 def chunks(values, size=50):
