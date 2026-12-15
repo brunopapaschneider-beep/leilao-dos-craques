@@ -1,5 +1,5 @@
 import unittest
-from validate_qid_biography import qid_value, time_value, chunks, birth_date_quality, normalize_catalog_birth_date, compare_birth_dates
+from validate_qid_biography import qid_value, time_value, chunks, birth_date_quality, normalize_catalog_birth_date, compare_birth_dates, compare_nationality
 
 class BiographyHelpersTest(unittest.TestCase):
     def test_qid_value(self):
@@ -28,6 +28,19 @@ class BiographyHelpersTest(unittest.TestCase):
         self.assertEqual(compare_birth_dates("1990-02-03", ["1990-02-03","1991-02-03"], "CONFLICTING_FULL_DATES"), "WIKIDATA_DATE_CONFLICT")
     def test_compare_catalog_missing(self):
         self.assertEqual(compare_birth_dates("", ["1990-02-03"], "SINGLE_FULL_DATE"), "CATALOG_DATE_MISSING")
+    def test_nationality_exact_match_normalizes_accents(self):
+        self.assertEqual(compare_nationality("Brasil", ["Brasil"]), "EXACT_TEXT_MATCH")
+        self.assertEqual(compare_nationality("Brasil", ["Brasil", "Brazil"]), "EXACT_TEXT_MATCH")
+
+    def test_nationality_missing_catalog_value(self):
+        self.assertEqual(compare_nationality("", ["Brasil"]), "CATALOG_NATIONALITY_MISSING")
+
+    def test_nationality_missing_wikidata_value(self):
+        self.assertEqual(compare_nationality("Brasil", []), "WIKIDATA_NATIONALITY_MISSING")
+
+    def test_nationality_nonmatching_label_is_not_inferred(self):
+        self.assertEqual(compare_nationality("Brasil", ["Brazilian"]), "NO_EXACT_TEXT_MATCH")
+
     def test_chunks(self):
         self.assertEqual(list(chunks([1,2,3],2)),[[1,2],[3]])
 
