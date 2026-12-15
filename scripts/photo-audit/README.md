@@ -105,3 +105,32 @@ A execução integral é disparada por um commit na branch `feature/robot-audito
 O workflow auxiliar `photo-audit-all-batches.yml` fica restrito ao disparo manual, para evitar duplicidade com o disparo automático do workflow principal.
 
 **Atenção:** a matriz automatiza descoberta e triagem, não valida identidade nem licença. Os resultados devem ser revisados por pessoa antes de qualquer uso. Nenhuma escrita no Supabase ou alteração em produção é feita por esses jobs.
+
+## 8. Resultado da execução integral — 15/12/2026
+
+A execução em matriz dos oito lotes foi concluída. O escopo total foi de 708 jogadores.
+
+### Wikimedia Commons
+- 708/708 jogadores pesquisados.
+- 721 linhas de resultados de busca.
+- 35 arquivos candidatos associados a 22 jogadores.
+- 3 candidatos sinalizados pelo título como prováveis falsos positivos.
+- 32 arquivos permanecem pendentes de inspeção visual e validação de identidade, autoria, licença, página de origem e direitos de uso.
+
+### Wikidata
+- 8/8 lotes concluídos.
+- 3.613 combinações únicas de jogador e QID candidato após deduplicação.
+- 708/708 jogadores cobertos.
+- 728 candidatos na fila P1, distribuídos por 482 jogadores.
+- 387 candidatos P2 e 2.418 candidatos P3.
+
+A prioridade P1 significa apenas nome exato e descrição associada a futebol. **Não é confirmação de identidade.** Antes de associar qualquer QID, verificar dados biográficos (especialmente data/local de nascimento), clubes, aliases e fontes independentes. Homônimos e entidades com descrição incompleta permanecem em revisão.
+
+### Execuções e segurança
+- Run 49547862584: 16/16 jobs concluídos com sucesso.
+- Run 49547939639: 17 jobs concluídos com sucesso e 2 jobs auxiliares ignorados por condição; sem falhas.
+- As duas execuções concorrentes iniciais foram finalizadas. O workflow auxiliar permanece limitado a execução manual.
+- Nenhum dado foi gravado no Supabase; nenhum QID ou imagem foi aprovado automaticamente; não houve merge nem alteração em produção.
+
+### Próxima etapa
+Executar validação biográfica em lotes paralelos para os 728 candidatos P1 e inspeção visual/licença dos 35 arquivos do Commons. Qualquer aplicação posterior deverá ocorrer em fluxo separado, com revisão e aprovação explícitas, primeiro no projeto de teste.
