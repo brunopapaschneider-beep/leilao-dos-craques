@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 import suggest_qids
-from suggest_qids import norm, valid_qid, name_match_score, extract_aliases, football_relevance, review_priority, catalog_birth_date
+from suggest_qids import norm, valid_qid, name_match_score, extract_aliases, football_relevance, review_priority, catalog_birth_date, catalog_nationality
 
 class QidSuggestionRulesTest(unittest.TestCase):
     def test_normalizes_accents(self):
@@ -31,6 +31,11 @@ class QidSuggestionRulesTest(unittest.TestCase):
             with output.open(encoding="utf-8-sig", newline="") as stream:
                 row = next(csv.DictReader(stream))
             self.assertEqual(row["birth_date"], "1990-02-03")
+
+    def test_catalog_nationality_is_preserved_without_inference(self):
+        self.assertEqual(catalog_nationality({"nationality": "Brasil"}), "Brasil")
+        self.assertEqual(catalog_nationality({"catalog_nationality": "Argentina"}), "Argentina")
+        self.assertEqual(catalog_nationality({"player_name": "Unknown Player"}), "")
 
     def test_valid_qid(self):
         self.assertTrue(valid_qid("Q123"))
