@@ -153,3 +153,11 @@ A versão 1.0.2 do `validate_qid_biography.py` preserva todas as declarações P
 - `wikidata_birth_date_claim_count`: quantidade de valores distintos coletados.
 
 A classificação não escolhe silenciosamente uma data nem resolve divergências. A nova execução deve gerar novamente os oito relatórios antes de usar os dados para priorização humana.
+
+### Comparação com a data de nascimento do catálogo
+
+O validador também aceita, opcionalmente, uma coluna de nascimento do lado do catálogo. São reconhecidos os cabeçalhos `birth_date`, `date_of_birth`, `dob` ou `birthdate`, nos formatos ISO (`AAAA-MM-DD`), brasileiro (`DD/MM/AAAA`) ou `DD-MM-AAAA`. A data é preservada e normalizada sem completar dia ou mês ausente.
+
+O relatório acrescenta `catalog_birth_date` e `birth_date_comparison_status`, com estados como `EXACT_MATCH`, `PARTIAL_COMPATIBLE`, `MISMATCH`, `WIKIDATA_DATE_CONFLICT` e `CATALOG_DATE_MISSING`. Um conflito no Wikidata bloqueia a comparação automática; nenhuma dessas classificações aprova a identidade.
+
+**Limitação dos CSVs atuais:** os oito arquivos de lote existentes contêm apenas `id`, `player_name`, `club` e `wikidata_qid`; não incluem data de nascimento. Portanto, a execução atual registrará `CATALOG_DATE_MISSING` até que a exportação do catálogo inclua um dos campos opcionais. Não buscar nem inferir nascimento apenas pelo nome.
