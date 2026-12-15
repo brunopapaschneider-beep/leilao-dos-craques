@@ -173,6 +173,8 @@ def main():
         football_terms=("football","futebol","soccer")
         football_context=any(t in (description+" "+" ".join(occupation)).casefold() for t in football_terms)
         row_out=dict(row)
+        catalog_birth_date=next((row.get(k, "") for k in ("birth_date","date_of_birth","dob","birthdate") if row.get(k, "").strip()), "")
+        birth_comparison=compare_birth_dates(catalog_birth_date,birth,birth_status)
         row_out.update({
             "wikidata_label_pt_en":" | ".join(entity_labels(entity)),
             "wikidata_description":description,
