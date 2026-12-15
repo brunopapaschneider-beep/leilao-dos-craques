@@ -175,3 +175,8 @@ Os oito CSVs de entrada utilizados nesta execução não incluem data de nascime
 - Os 44 matches são apenas indícios: não confirmam identidade, vínculo atual ou época. A revisão humana continua obrigatória.
 
 Os relatórios devem ser tratados como evidência de triagem. Nenhum QID foi aprovado ou associado automaticamente; não houve escrita no Supabase, alteração em produção ou merge.
+
+
+## 12. Comparação conservadora de nacionalidade — 15/12/2026
+
+O validador também aceita `catalog_nationality` (ou `nationality`) na entrada e compara com os rótulos de nacionalidade P27 do Wikidata. A comparação remove diferenças de acentuação e pontuação, mas exige igualdade textual normalizada; não presume equivalência de gentílicos, traduções ou nacionalidades históricas. Estados: `EXACT_TEXT_MATCH`, `NO_EXACT_TEXT_MATCH`, `CATALOG_NATIONALITY_MISSING` e `WIKIDATA_NATIONALITY_MISSING`. É um sinal auxiliar, não prova de identidade.
