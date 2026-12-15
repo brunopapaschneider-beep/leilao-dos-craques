@@ -25,7 +25,7 @@ def api(params):
                 raise
             retry_after = exc.headers.get("Retry-After") if exc.headers else None
             try:
-                wait_seconds = float(retry_after) if retry_after else min(15 * (2 ** attempt), 90)
+                wait_seconds = min(float(retry_after), 60) if retry_after else min(15 * (2 ** attempt), 60)
             except (TypeError, ValueError):
                 wait_seconds = min(15 * (2 ** attempt), 90)
             print(f"Wikidata HTTP {exc.code}; retry {attempt + 1}/5 after {wait_seconds:.0f}s.")
@@ -71,9 +71,9 @@ def search_full_names(input_path, output_path, delay=0.4, limit=10):
                     "review_status": "FULL_NAME_SEARCH_PENDING_BIOGRAPHY",
                     "warning": "Busca pelo nome completo em fonte externa; não confirma identidade.",
                 })
+            time.sleep(delay)
             if search_items:
                 break
-            time.sleep(delay)
     columns = list(dict.fromkeys([
         *(players[0].keys() if players else []),
         "candidate_qid", "candidate_label", "candidate_description", "candidate_aliases",
