@@ -90,15 +90,26 @@ def normalize_identity_text(value):
     value="".join(c for c in value if not unicodedata.combining(c))
     return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
 
+EXPLICIT_COUNTRY_NAME_ALIASES = {
+    # Manually curated equivalence between the catalog's short country name
+    # and the official Wikidata P27 entity label. This is not identity approval.
+    "dinamarca": {"reino da dinamarca", "kingdom of denmark", "denmark"},
+}
+
 def compare_nationality(catalog_value, wikidata_labels):
-    """Compare explicit catalog nationality to Wikidata P27 labels; never infer aliases."""
+    """Compare exact labels, then a narrow, explicit country-name crosswalk."""
     catalog=normalize_identity_text(catalog_value)
     labels={normalize_identity_text(x) for x in wikidata_labels if normalize_identity_text(x)}
     if not catalog:
         return "CATALOG_NATIONALITY_MISSING"
     if not labels:
         return "WIKIDATA_NATIONALITY_MISSING"
-    return "EXACT_TEXT_MATCH" if catalog in labels else "NO_EXACT_TEXT_MATCH"
+    if catalog in labels:
+        return "EXACT_TEXT_MATCH"
+    aliases=EXPLICIT_COUNTRY_NAME_ALIASES.get(catalog,set())
+    if aliases.intersection(labels):
+        return "EXPLICIT_COUNTRY_ALIAS_MATCH"
+    return "NO_EXACT_TEXT_MATCH"
 
 def compare_birth_dates(catalog_value, wikidata_values, wikidata_status):
     """Compare only explicit values and return conservative review states."""
