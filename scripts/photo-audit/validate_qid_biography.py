@@ -161,17 +161,28 @@ def main():
         data=api({"action":"wbgetentities","ids":"|".join(batch),"props":"labels|descriptions|claims","languages":"pt|en","languagefallback":1})
         entities.update(data.get("entities",{})); time.sleep(args.delay)
     ref_ids=set()
+    nationality_country_ids=set()
     for entity in entities.values():
         claims=entity.get("claims",{})
         for prop in PROPS:
             for claim in claims.get(prop,[]):
                 ref=qid_value(claim)
-                if ref: ref_ids.add(ref)
+                if ref:
+                    ref_ids.add(ref)
+                    if prop=="P27":
+                        nationality_country_ids.add(ref)
     ref_labels={}
+    # Fetch labels for all referenced entities, but claims only for P27 country
+    # entities because P1549 demonyms are needed only for nationality matching.
     for batch in chunks(sorted(ref_ids)):
-        data=api({"action":"wbgetentities","ids":"|".join(batch),"props":"labels|claims","languages":"pt|en","languagefallback":1})
+        data=api({"action":"wbgetentities","ids":"|".join(batch),"props":"labels","languages":"pt|en","languagefallback":1})
         for qid,entity in data.get("entities",{}).items():
             ref_labels[qid]=entity_labels(entity)
+        time.sleep(args.delay)
+    country_entities={}
+    for batch in chunks(sorted(nationality_country_ids)):
+        data=api({"action":"wbgetentities","ids":"|".join(batch),"props":"claims","languages":"pt|en","languagefallback":1})
+        country_entities.update(data.get("entities",{}))
         time.sleep(args.delay)
     out=[]
     for row in rows:
@@ -214,7 +225,7 @@ def main():
         # Include country labels and Portuguese/English demonyms, without guessing.
         nationality_terms=list(wikidata_nationalities)
         for country_qid in refs("P27"):
-            for term in monolingual_claim_values(entities.get(country_qid,{}),"P1549"):
+            for term in monolingual_claim_values(country_entities.get(country_qid,{}),"P1549"):
                 if term not in nationality_terms:
                     nationality_terms.append(term)
         nationality_comparison=compare_nationality(catalog_nationality,nationality_terms)
