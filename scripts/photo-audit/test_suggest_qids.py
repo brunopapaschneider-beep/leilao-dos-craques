@@ -1,9 +1,14 @@
 import unittest
-from suggest_qids import norm, valid_qid, name_match_score, extract_aliases, football_relevance, review_priority
+from suggest_qids import norm, valid_qid, name_match_score, extract_aliases, football_relevance, review_priority, catalog_birth_date
 
 class QidSuggestionRulesTest(unittest.TestCase):
     def test_normalizes_accents(self):
         self.assertEqual(norm("Léo Chú"), "leo chu")
+
+    def test_catalog_birth_date_is_preserved_without_inference(self):
+        self.assertEqual(catalog_birth_date({"birth_date": "1990-02-03"}), "1990-02-03")
+        self.assertEqual(catalog_birth_date({"dob": "03/02/1990"}), "03/02/1990")
+        self.assertEqual(catalog_birth_date({"player_name": "Unknown Player"}), "")
 
     def test_valid_qid(self):
         self.assertTrue(valid_qid("Q123"))
