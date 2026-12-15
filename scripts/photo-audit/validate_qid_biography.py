@@ -145,7 +145,8 @@ def main():
         })
         out.append(row_out)
     columns=list(dict.fromkeys([*(rows[0].keys() if rows else []),
-        "wikidata_label_pt_en","wikidata_description","wikidata_birth_date","wikidata_birth_date_preferred",\n        "wikidata_birth_date_status","wikidata_birth_date_claim_count","wikidata_birthplace_qids",
+        "wikidata_label_pt_en","wikidata_description","wikidata_birth_date","wikidata_birth_date_preferred",
+        "wikidata_birth_date_status","wikidata_birth_date_claim_count","wikidata_birthplace_qids",
         "wikidata_birthplace_labels","wikidata_nationality_labels","wikidata_occupation_labels",
         "wikidata_teams_labels","catalog_club_text_match","football_context","identity_decision","review_warning"]))
     with Path(args.output).open("w",encoding="utf-8-sig",newline="") as f:
