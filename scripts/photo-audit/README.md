@@ -161,3 +161,24 @@ O validador também aceita, opcionalmente, uma coluna de nascimento do lado do c
 O relatório acrescenta `catalog_birth_date` e `birth_date_comparison_status`, com estados como `EXACT_MATCH`, `PARTIAL_COMPATIBLE`, `MISMATCH`, `WIKIDATA_DATE_CONFLICT` e `CATALOG_DATE_MISSING`. Um conflito no Wikidata bloqueia a comparação automática; nenhuma dessas classificações aprova a identidade.
 
 **Limitação dos CSVs atuais:** os oito arquivos de lote existentes contêm apenas `id`, `player_name`, `club` e `wikidata_qid`; não incluem data de nascimento. Portanto, a execução atual registrará `CATALOG_DATE_MISSING` até que a exportação do catálogo inclua um dos campos opcionais. Não buscar nem inferir nascimento apenas pelo nome.
+
+## 11. Resultado do enriquecimento biográfico corrigido — 15/12/2026
+
+A execução corrigida do workflow `QID biographical context — 708 players` foi concluída com sucesso no run [49554706593](https://github.com/brunopapaschneider-beep/leilao-dos-craques/actions/runs/49554706593): 8/8 lotes concluídos, 728 registros P1 enriquecidos e oito artefatos gerados. A validação de código/testes também concluiu com sucesso no run [49554706596](https://github.com/brunopapaschneider-beep/leilao-dos-craques/actions/runs/49554706596).
+
+### Qualidade das datas do Wikidata
+- 679 registros com uma data completa única.
+- 34 registros com datas completas conflitantes, distribuídos por 33 jogadores.
+- 10 registros com data parcial compatível com uma completa.
+- 5 registros sem data.
+
+### Comparação com o catálogo
+Os oito CSVs de entrada utilizados nesta execução não incluem data de nascimento do catálogo. Por isso, os 728 registros retornaram `CATALOG_DATE_MISSING`. A capacidade de comparação está implementada e testada, mas não foi possível comparar datas reais do lado do jogador nesta execução. Não inferir ou preencher a data por aproximação de nome.
+
+### Clube e identidade
+- 44 registros (44 jogadores) com correspondência textual entre o clube do catálogo e clubes associados ao QID.
+- 416 registros sem correspondência textual.
+- 268 registros sem clubes associados disponíveis no QID.
+- Os 44 matches são apenas indícios: não confirmam identidade, vínculo atual ou época. A revisão humana continua obrigatória.
+
+Os relatórios devem ser tratados como evidência de triagem. Nenhum QID foi aprovado ou associado automaticamente; não houve escrita no Supabase, alteração em produção ou merge.
