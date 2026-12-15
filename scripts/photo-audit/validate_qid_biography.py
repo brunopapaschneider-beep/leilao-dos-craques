@@ -130,6 +130,23 @@ def entity_labels(entity):
     labels=entity.get("labels",{})
     return [labels[k]["value"] for k in ("pt","en") if k in labels]
 
+def monolingual_claim_values(entity, prop, languages=("pt","en")):
+    """Read explicit Wikidata monolingual-text claims in selected languages."""
+    values=[]
+    for claim in entity.get("claims",{}).get(prop,[]):
+        try:
+            raw=claim["mainsnak"]["datavalue"]["value"]
+            if isinstance(raw,dict):
+                language=raw.get("language","")
+                value=raw.get("text","")
+                if language in languages and value and value not in values:
+                    values.append(value)
+            elif isinstance(raw,str) and raw and raw not in values:
+                values.append(raw)
+        except (KeyError,TypeError):
+            continue
+    return values
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--input",required=True); p.add_argument("--output",required=True)
@@ -152,7 +169,7 @@ def main():
                 if ref: ref_ids.add(ref)
     ref_labels={}
     for batch in chunks(sorted(ref_ids)):
-        data=api({"action":"wbgetentities","ids":"|".join(batch),"props":"labels","languages":"pt|en","languagefallback":1})
+        data=api({"action":"wbgetentities","ids":"|".join(batch),"props":"labels|claims","languages":"pt|en","languagefallback":1})
         for qid,entity in data.get("entities",{}).items():
             ref_labels[qid]=entity_labels(entity)
         time.sleep(args.delay)
@@ -193,7 +210,14 @@ def main():
         birth_comparison=compare_birth_dates(catalog_birth_date,birth,birth_status)
         catalog_nationality=next((row.get(k, "").strip() for k in ("catalog_nationality","nationality") if row.get(k, "").strip()), "")
         wikidata_nationalities=names("P27")
-        nationality_comparison=compare_nationality(catalog_nationality,wikidata_nationalities)
+        # P27 gives country entities; P1549 provides explicitly stated demonyms.
+        # Include country labels and Portuguese/English demonyms, without guessing.
+        nationality_terms=list(wikidata_nationalities)
+        for country_qid in refs("P27"):
+            for term in monolingual_claim_values(entities.get(country_qid,{}),"P1549"):
+                if term not in nationality_terms:
+                    nationality_terms.append(term)
+        nationality_comparison=compare_nationality(catalog_nationality,nationality_terms)
         row_out.update({
             "wikidata_label_pt_en":" | ".join(entity_labels(entity)),
             "wikidata_description":description,
@@ -206,6 +230,7 @@ def main():
             "wikidata_birthplace_qids":" | ".join(refs("P19")),
             "wikidata_birthplace_labels":" | ".join(names("P19")),
             "wikidata_nationality_labels":" | ".join(wikidata_nationalities),
+            "wikidata_nationality_terms_labels_and_demonyms":" | ".join(nationality_terms),
             "catalog_nationality":catalog_nationality,
             "nationality_comparison_status":nationality_comparison,
             "wikidata_occupation_labels":" | ".join(occupation),
@@ -219,7 +244,7 @@ def main():
     columns=list(dict.fromkeys([*(rows[0].keys() if rows else []),
         "wikidata_label_pt_en","wikidata_description","wikidata_birth_date","wikidata_birth_date_preferred",
         "wikidata_birth_date_status","wikidata_birth_date_claim_count","catalog_birth_date","birth_date_comparison_status","wikidata_birthplace_qids",
-        "wikidata_birthplace_labels","wikidata_nationality_labels","catalog_nationality","nationality_comparison_status","wikidata_occupation_labels",
+        "wikidata_birthplace_labels","wikidata_nationality_labels","wikidata_nationality_terms_labels_and_demonyms","catalog_nationality","nationality_comparison_status","wikidata_occupation_labels",
         "wikidata_teams_labels","catalog_club_text_match","football_context","identity_decision","review_warning"]))
     with Path(args.output).open("w",encoding="utf-8-sig",newline="") as f:
         w=csv.DictWriter(f,fieldnames=columns,extrasaction="ignore"); w.writeheader(); w.writerows(out)
