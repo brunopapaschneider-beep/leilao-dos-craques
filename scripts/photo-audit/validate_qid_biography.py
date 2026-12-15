@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Collect structured Wikidata biography context for P1 candidates; never approves identity."""
-import argparse, csv, json, re, time, urllib.parse, urllib.request, urllib.error
+import argparse, csv, json, re, time, unicodedata, urllib.parse, urllib.request, urllib.error
 from pathlib import Path
 
 API = "https://www.wikidata.org/w/api.php"
@@ -83,6 +83,22 @@ def normalize_catalog_birth_date(value):
     if re.fullmatch(r"\d{4}", value):
         return value+"-00-00"
     return "UNPARSEABLE:"+value
+
+def normalize_identity_text(value):
+    """Normalize labels for conservative exact-text comparison only."""
+    value=unicodedata.normalize("NFKD", value or "")
+    value="".join(c for c in value if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
+
+def compare_nationality(catalog_value, wikidata_labels):
+    """Compare explicit catalog nationality to Wikidata P27 labels; never infer aliases."""
+    catalog=normalize_identity_text(catalog_value)
+    labels={normalize_identity_text(x) for x in wikidata_labels if normalize_identity_text(x)}
+    if not catalog:
+        return "CATALOG_NATIONALITY_MISSING"
+    if not labels:
+        return "WIKIDATA_NATIONALITY_MISSING"
+    return "EXACT_TEXT_MATCH" if catalog in labels else "NO_EXACT_TEXT_MATCH"
 
 def compare_birth_dates(catalog_value, wikidata_values, wikidata_status):
     """Compare only explicit values and return conservative review states."""
@@ -175,6 +191,9 @@ def main():
         row_out=dict(row)
         catalog_birth_date=next((row.get(k, "") for k in ("birth_date","date_of_birth","dob","birthdate") if row.get(k, "").strip()), "")
         birth_comparison=compare_birth_dates(catalog_birth_date,birth,birth_status)
+        catalog_nationality=next((row.get(k, "").strip() for k in ("catalog_nationality","nationality") if row.get(k, "").strip()), "")
+        wikidata_nationalities=names("P27")
+        nationality_comparison=compare_nationality(catalog_nationality,wikidata_nationalities)
         row_out.update({
             "wikidata_label_pt_en":" | ".join(entity_labels(entity)),
             "wikidata_description":description,
@@ -186,7 +205,9 @@ def main():
             "birth_date_comparison_status":birth_comparison,
             "wikidata_birthplace_qids":" | ".join(refs("P19")),
             "wikidata_birthplace_labels":" | ".join(names("P19")),
-            "wikidata_nationality_labels":" | ".join(names("P27")),
+            "wikidata_nationality_labels":" | ".join(wikidata_nationalities),
+            "catalog_nationality":catalog_nationality,
+            "nationality_comparison_status":nationality_comparison,
             "wikidata_occupation_labels":" | ".join(occupation),
             "wikidata_teams_labels":" | ".join(teams),
             "catalog_club_text_match":"YES" if club_match else ("NO" if teams else "NO_TEAM_DATA"),
@@ -198,7 +219,7 @@ def main():
     columns=list(dict.fromkeys([*(rows[0].keys() if rows else []),
         "wikidata_label_pt_en","wikidata_description","wikidata_birth_date","wikidata_birth_date_preferred",
         "wikidata_birth_date_status","wikidata_birth_date_claim_count","catalog_birth_date","birth_date_comparison_status","wikidata_birthplace_qids",
-        "wikidata_birthplace_labels","wikidata_nationality_labels","wikidata_occupation_labels",
+        "wikidata_birthplace_labels","wikidata_nationality_labels","catalog_nationality","nationality_comparison_status","wikidata_occupation_labels",
         "wikidata_teams_labels","catalog_club_text_match","football_context","identity_decision","review_warning"]))
     with Path(args.output).open("w",encoding="utf-8-sig",newline="") as f:
         w=csv.DictWriter(f,fieldnames=columns,extrasaction="ignore"); w.writeheader(); w.writerows(out)
