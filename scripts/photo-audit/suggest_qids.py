@@ -30,6 +30,14 @@ def catalog_birth_date(player):
             return value.strip()
     return ""
 
+def catalog_nationality(player):
+    """Preserve only an explicit catalog nationality value."""
+    for key in ("catalog_nationality", "nationality"):
+        value = player.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
 def extract_aliases(raw):
     """Wikidata wbsearchentities returns aliases grouped by language."""
     if isinstance(raw, dict):
@@ -114,7 +122,7 @@ def main():
         if not player_id or not name:
             rows.append({"player_id": player_id, "player_name": name, "club": club,
                          "birth_date": catalog_birth_date(player),
-                         "catalog_nationality": (player.get("catalog_nationality") or player.get("nationality") or "").strip(),
+                         "catalog_nationality": catalog_nationality(player),
                          "review_status": "INPUT_MISSING_ID_OR_NAME"})
             continue
         found = {}
