@@ -141,3 +141,15 @@ Executar validação biográfica em lotes paralelos para os 728 candidatos P1 e 
 O workflow `.github/workflows/qid-biographical-context.yml` consulta, em oito jobs paralelos, os dados estruturados dos QIDs candidatos P1: data e local de nascimento, nacionalidade, ocupação e clubes associados. Os resultados ajudam a priorizar a conferência manual e sinalizam correspondência textual entre o clube do catálogo e os clubes associados à entidade.
 
 A saída é evidência para revisão, não decisão de identidade. Como o catálogo pode não conter data/local de nascimento para confronto, todos os registros permanecem pendentes de validação do lado do jogador. Nenhuma associação automática, escrita no Supabase ou alteração de produção é realizada. O workflow é disparado após atualização dos arquivos da auditoria ou manualmente, informando o ID de uma execução concluída.
+
+
+## 10. Qualidade das datas biográficas — atualização 15/12/2026
+
+A primeira execução do enriquecimento retornou 728 registros P1. A auditoria identificou 34 registros com datas completas conflitantes, 10 com data parcial compatível com uma data completa e 5 sem data de nascimento. Portanto, a data não deve ser tratada como evidência conclusiva sem avaliar a qualidade da declaração.
+
+A versão 1.0.2 do `validate_qid_biography.py` preserva todas as declarações P569 e acrescenta:
+- `wikidata_birth_date_preferred`: valores marcados como preferred no Wikidata;
+- `wikidata_birth_date_status`: classifica datas únicas, parciais compatíveis, conflitos e ausência;
+- `wikidata_birth_date_claim_count`: quantidade de valores distintos coletados.
+
+A classificação não escolhe silenciosamente uma data nem resolve divergências. A nova execução deve gerar novamente os oito relatórios antes de usar os dados para priorização humana.
