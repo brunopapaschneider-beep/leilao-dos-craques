@@ -19,7 +19,7 @@ SCRIPTS = {
         "review_status", "error"
     ]),
     "qid": ("suggest_qids.py", "qid_suggestions.csv", [
-        "player_id", "player_name", "club", "birth_date", "candidate_qid", "candidate_label",
+        "player_id", "player_name", "club", "birth_date", "catalog_nationality", "candidate_qid", "candidate_label",
         "candidate_description", "candidate_aliases", "name_match_score",
         "football_relevance", "review_priority", "candidate_url", "review_status", "warning", "search_error"
     ]),
