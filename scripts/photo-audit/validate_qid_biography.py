@@ -151,10 +151,11 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--input",required=True); p.add_argument("--output",required=True)
     p.add_argument("--delay",type=float,default=1.0)
+    p.add_argument("--priority",choices=("P1_FOOTBALL_AND_EXACT_NAME","P2_REVIEW_CONTEXT"),default="P1_FOOTBALL_AND_EXACT_NAME")
     args=p.parse_args()
     with Path(args.input).open(encoding="utf-8-sig",newline="") as f:
         rows=list(csv.DictReader(f))
-    rows=[r for r in rows if r.get("review_priority")=="P1_FOOTBALL_AND_EXACT_NAME" and r.get("candidate_qid")]
+    rows=[r for r in rows if r.get("review_priority")==args.priority and r.get("candidate_qid")]
     qids=list(dict.fromkeys(r["candidate_qid"].strip() for r in rows if re.fullmatch(r"Q[1-9][0-9]*",r["candidate_qid"].strip())))
     entities={}
     for batch in chunks(qids):
@@ -259,6 +260,6 @@ def main():
         "wikidata_teams_labels","catalog_club_text_match","football_context","identity_decision","review_warning"]))
     with Path(args.output).open("w",encoding="utf-8-sig",newline="") as f:
         w=csv.DictWriter(f,fieldnames=columns,extrasaction="ignore"); w.writeheader(); w.writerows(out)
-    print(f"P1 rows enriched: {len(out)}; distinct QIDs: {len(qids)}; no identity auto-approved.")
+    print(f"{args.priority} rows enriched: {len(out)}; distinct QIDs: {len(qids)}; no identity auto-approved.")
 
 if __name__=="__main__": main()
