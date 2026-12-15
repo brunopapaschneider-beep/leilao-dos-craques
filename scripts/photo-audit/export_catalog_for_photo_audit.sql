@@ -5,6 +5,7 @@ select
   p.id,
   p.player_name,
   coalesce(nullif(btrim(p.last_club), ''), '') as club,
+  coalesce(nullif(btrim(p.nationality), ''), '') as catalog_nationality,
   coalesce(
     nullif(to_jsonb(p)->>'birth_date', ''),
     nullif(to_jsonb(p)->>'date_of_birth', ''),
