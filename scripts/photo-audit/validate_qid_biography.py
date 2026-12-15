@@ -5,7 +5,7 @@ from pathlib import Path
 
 API = "https://www.wikidata.org/w/api.php"
 UA = "LeilaoDosCraquesIdentityReview/1.0 (read-only research)"
-VERSION = "1.0.1"  # Workflow-triggered full-catalog enrichment
+VERSION = "1.0.2"  # Preserve and classify multiple/partial birth-date claims
 PROPS = {"P569":"birth_date","P19":"birthplace","P27":"nationality","P106":"occupation","P54":"teams","P1532":"representative_for"}
 
 def chunks(values, size=50):
@@ -40,6 +40,28 @@ def time_value(claim):
         return raw.lstrip("+").split("T",1)[0]
     except (KeyError, TypeError, IndexError):
         return ""
+
+def birth_date_quality(values):
+    """Classify multiple Wikidata P569 values without silently choosing one."""
+    values=list(dict.fromkeys(v for v in values if v))
+    if not values:
+        return "MISSING"
+    full=[v for v in values if len(v)>=10 and v[5:7]!="00" and v[8:10]!="00"]
+    partial=[v for v in values if v not in full]
+    if len(set(full))>1:
+        return "CONFLICTING_FULL_DATES"
+    if full:
+        chosen=full[0]
+        for value in partial:
+            if value[:4]!=chosen[:4] or (value[5:7]!="00" and value[5:7]!=chosen[5:7]):
+                return "CONFLICTING_PARTIAL_AND_FULL_DATES"
+        return "SINGLE_FULL_DATE" if not partial else "PARTIAL_AND_FULL_COMPATIBLE"
+    known={(v[:4],v[5:7] if v[5:7]!="00" else "") for v in partial}
+    years={x[0] for x in known}
+    months={x[1] for x in known if x[1]}
+    if len(years)>1 or len(months)>1:
+        return "CONFLICTING_PARTIAL_DATES"
+    return "PARTIAL_DATE_ONLY"
 
 def entity_labels(entity):
     labels=entity.get("labels",{})
@@ -83,9 +105,13 @@ def main():
                 if value and value not in ids: ids.append(value)
             return ids
         birth=[]
+        preferred_birth=[]
         for c in claims.get("P569",[]):
             v=time_value(c)
             if v and v not in birth: birth.append(v)
+            if v and c.get("rank")=="preferred" and v not in preferred_birth:
+                preferred_birth.append(v)
+        birth_status=birth_date_quality(birth)
         def names(prop):
             vals=[]
             for ref in refs(prop):
@@ -104,6 +130,9 @@ def main():
             "wikidata_label_pt_en":" | ".join(entity_labels(entity)),
             "wikidata_description":description,
             "wikidata_birth_date":" | ".join(birth),
+            "wikidata_birth_date_preferred":" | ".join(preferred_birth),
+            "wikidata_birth_date_status":birth_status,
+            "wikidata_birth_date_claim_count":str(len(birth)),
             "wikidata_birthplace_qids":" | ".join(refs("P19")),
             "wikidata_birthplace_labels":" | ".join(names("P19")),
             "wikidata_nationality_labels":" | ".join(names("P27")),
@@ -116,7 +145,7 @@ def main():
         })
         out.append(row_out)
     columns=list(dict.fromkeys([*(rows[0].keys() if rows else []),
-        "wikidata_label_pt_en","wikidata_description","wikidata_birth_date","wikidata_birthplace_qids",
+        "wikidata_label_pt_en","wikidata_description","wikidata_birth_date","wikidata_birth_date_preferred",\n        "wikidata_birth_date_status","wikidata_birth_date_claim_count","wikidata_birthplace_qids",
         "wikidata_birthplace_labels","wikidata_nationality_labels","wikidata_occupation_labels",
         "wikidata_teams_labels","catalog_club_text_match","football_context","identity_decision","review_warning"]))
     with Path(args.output).open("w",encoding="utf-8-sig",newline="") as f:
