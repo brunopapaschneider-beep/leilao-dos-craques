@@ -49,7 +49,7 @@ jobs:
           python scripts/photo-audit/search_full_name_candidates.py \
             --input full_name_reference_players_with_nationality.csv \
             --output full_name_qid_candidates.csv \
-            --delay 0.4 --limit 10
+            --delay 2 --limit 10
       - name: Enrich candidate biographies
         run: |
           python scripts/photo-audit/validate_qid_biography.py \
