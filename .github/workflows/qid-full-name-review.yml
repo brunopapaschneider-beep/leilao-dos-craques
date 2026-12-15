@@ -1,0 +1,68 @@
+name: Full-name identity review — unresolved players
+
+on:
+  push:
+    branches:
+      - feature/robot-auditoria-fotos
+    paths:
+      - '.github/workflows/qid-full-name-review.yml'
+      - 'scripts/photo-audit/full_name_reference_players.csv'
+      - 'scripts/photo-audit/search_full_name_candidates.py'
+      - 'scripts/photo-audit/test_search_full_name_candidates.py'
+      - 'scripts/photo-audit/validate_qid_biography.py'
+      - 'scripts/photo-audit/catalog_nationality_snapshot.csv'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qid-full-name-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    name: Search and enrich verified full-name candidates
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/robot-auditoria-fotos
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Merge catalog nationality
+        run: |
+          python scripts/photo-audit/merge_catalog_nationality.py \
+            --input scripts/photo-audit/full_name_reference_players.csv \
+            --snapshot scripts/photo-audit/catalog_nationality_snapshot.csv \
+            --output full_name_reference_players_with_nationality.csv
+      - name: Validate scripts and unit tests
+        run: |
+          python -m py_compile scripts/photo-audit/search_full_name_candidates.py
+          python -m py_compile scripts/photo-audit/validate_qid_biography.py
+          cd scripts/photo-audit
+          python -m unittest test_search_full_name_candidates.py test_validate_qid_biography.py test_merge_catalog_nationality.py
+      - name: Search Wikidata by verified full name
+        run: |
+          python scripts/photo-audit/search_full_name_candidates.py \
+            --input full_name_reference_players_with_nationality.csv \
+            --output full_name_qid_candidates.csv \
+            --delay 0.4 --limit 10
+      - name: Enrich candidate biographies
+        run: |
+          python scripts/photo-audit/validate_qid_biography.py \
+            --input full_name_qid_candidates.csv \
+            --output qid_biography_full_name_review.csv \
+            --priority P2_REVIEW_CONTEXT \
+            --delay 1
+      - name: Upload full-name review artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: qid-full-name-review
+          path: |
+            full_name_qid_candidates.csv
+            qid_biography_full_name_review.csv
+          if-no-files-found: error
+          retention-days: 30
