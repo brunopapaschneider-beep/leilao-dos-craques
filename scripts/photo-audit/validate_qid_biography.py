@@ -63,6 +63,53 @@ def birth_date_quality(values):
         return "CONFLICTING_PARTIAL_DATES"
     return "PARTIAL_DATE_ONLY"
 
+def normalize_catalog_birth_date(value):
+    """Normalize explicit catalog date values; never infer a missing day/month."""
+    value=(value or "").strip()
+    if not value:
+        return ""
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return value
+    match=re.fullmatch(r"(\d{2})/(\d{2})/(\d{4})", value)
+    if match:
+        day, month, year=match.groups()
+        return f"{year}-{month}-{day}"
+    match=re.fullmatch(r"(\d{2})-(\d{2})-(\d{4})", value)
+    if match:
+        day, month, year=match.groups()
+        return f"{year}-{month}-{day}"
+    if re.fullmatch(r"\d{4}-\d{2}", value):
+        return value+"-00"
+    if re.fullmatch(r"\d{4}", value):
+        return value+"-00-00"
+    return "UNPARSEABLE:"+value
+
+def compare_birth_dates(catalog_value, wikidata_values, wikidata_status):
+    """Compare only explicit values and return conservative review states."""
+    catalog=normalize_catalog_birth_date(catalog_value)
+    if not catalog:
+        return "CATALOG_DATE_MISSING"
+    if catalog.startswith("UNPARSEABLE:"):
+        return "CATALOG_DATE_UNPARSEABLE"
+    if wikidata_status.startswith("CONFLICTING"):
+        return "WIKIDATA_DATE_CONFLICT"
+    if wikidata_status=="MISSING" or not wikidata_values:
+        return "WIKIDATA_DATE_MISSING"
+    values=[normalize_catalog_birth_date(v) for v in wikidata_values if v]
+    if any(v.startswith("UNPARSEABLE:") for v in values):
+        return "WIKIDATA_DATE_UNPARSEABLE"
+    for value in values:
+        if value[:4]!=catalog[:4]:
+            continue
+        if len(value)>=7 and value[5:7]!="00" and catalog[5:7]!="00" and value[5:7]!=catalog[5:7]:
+            continue
+        if len(value)>=10 and value[8:10]!="00" and catalog[8:10]!="00" and value[8:10]!=catalog[8:10]:
+            continue
+        if value==catalog:
+            return "EXACT_MATCH"
+        return "PARTIAL_COMPATIBLE"
+    return "MISMATCH"
+
 def entity_labels(entity):
     labels=entity.get("labels",{})
     return [labels[k]["value"] for k in ("pt","en") if k in labels]
@@ -133,6 +180,8 @@ def main():
             "wikidata_birth_date_preferred":" | ".join(preferred_birth),
             "wikidata_birth_date_status":birth_status,
             "wikidata_birth_date_claim_count":str(len(birth)),
+            "catalog_birth_date":catalog_birth_date,
+            "birth_date_comparison_status":birth_comparison,
             "wikidata_birthplace_qids":" | ".join(refs("P19")),
             "wikidata_birthplace_labels":" | ".join(names("P19")),
             "wikidata_nationality_labels":" | ".join(names("P27")),
@@ -146,7 +195,7 @@ def main():
         out.append(row_out)
     columns=list(dict.fromkeys([*(rows[0].keys() if rows else []),
         "wikidata_label_pt_en","wikidata_description","wikidata_birth_date","wikidata_birth_date_preferred",
-        "wikidata_birth_date_status","wikidata_birth_date_claim_count","wikidata_birthplace_qids",
+        "wikidata_birth_date_status","wikidata_birth_date_claim_count","catalog_birth_date","birth_date_comparison_status","wikidata_birthplace_qids",
         "wikidata_birthplace_labels","wikidata_nationality_labels","wikidata_occupation_labels",
         "wikidata_teams_labels","catalog_club_text_match","football_context","identity_decision","review_warning"]))
     with Path(args.output).open("w",encoding="utf-8-sig",newline="") as f:
