@@ -1,4 +1,10 @@
 import unittest
+import tempfile
+import csv
+import sys
+from pathlib import Path
+from unittest.mock import patch
+import suggest_qids
 from suggest_qids import norm, valid_qid, name_match_score, extract_aliases, football_relevance, review_priority, catalog_birth_date
 
 class QidSuggestionRulesTest(unittest.TestCase):
@@ -9,6 +15,22 @@ class QidSuggestionRulesTest(unittest.TestCase):
         self.assertEqual(catalog_birth_date({"birth_date": "1990-02-03"}), "1990-02-03")
         self.assertEqual(catalog_birth_date({"dob": "03/02/1990"}), "03/02/1990")
         self.assertEqual(catalog_birth_date({"player_name": "Unknown Player"}), "")
+
+    def test_qid_export_preserves_catalog_birth_date(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "players.csv"
+            output = Path(folder) / "qid.csv"
+            with source.open("w", encoding="utf-8", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=["id", "player_name", "club", "birth_date"])
+                writer.writeheader()
+                writer.writerow({"id": "p1", "player_name": "Player One", "club": "Club A", "birth_date": "1990-02-03"})
+            args = ["suggest_qids.py", "--input", str(source), "--output", str(output), "--limit", "1", "--delay", "0"]
+            result = [{"id": "Q123", "label": "Player One", "description": "association football player", "aliases": {}}]
+            with patch.object(sys, "argv", args), patch.object(suggest_qids, "search_entities", return_value=result):
+                suggest_qids.main()
+            with output.open(encoding="utf-8-sig", newline="") as stream:
+                row = next(csv.DictReader(stream))
+            self.assertEqual(row["birth_date"], "1990-02-03")
 
     def test_valid_qid(self):
         self.assertTrue(valid_qid("Q123"))
