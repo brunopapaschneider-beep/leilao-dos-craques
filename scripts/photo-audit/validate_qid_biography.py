@@ -130,6 +130,16 @@ def entity_labels(entity):
     labels=entity.get("labels",{})
     return [labels[k]["value"] for k in ("pt","en") if k in labels]
 
+def entity_aliases(entity):
+    """Read explicit Portuguese/English country aliases; never translate or infer."""
+    values=[]
+    for language in ("pt","en"):
+        for alias in entity.get("aliases",{}).get(language,[]):
+            value=alias.get("value","") if isinstance(alias,dict) else str(alias)
+            if value and value not in values:
+                values.append(value)
+    return values
+
 def monolingual_claim_values(entity, prop, languages=("pt","en")):
     """Read explicit Wikidata monolingual-text claims in selected languages."""
     values=[]
@@ -182,7 +192,7 @@ def main():
         time.sleep(args.delay)
     country_entities={}
     for batch in chunks(sorted(nationality_country_ids)):
-        data=api({"action":"wbgetentities","ids":"|".join(batch),"props":"claims","languages":"pt|en","languagefallback":1})
+        data=api({"action":"wbgetentities","ids":"|".join(batch),"props":"labels|aliases|claims","languages":"pt|en","languagefallback":1})
         country_entities.update(data.get("entities",{}))
         time.sleep(args.delay)
     out=[]
@@ -224,7 +234,15 @@ def main():
         wikidata_nationalities=names("P27")
         # P27 gives country entities; P1549 provides explicitly stated demonyms.
         # Include country labels and Portuguese/English demonyms, without guessing.
+        nationality_country_aliases=[]
+        for country_qid in refs("P27"):
+            for term in entity_aliases(country_entities.get(country_qid,{})):
+                if term not in nationality_country_aliases:
+                    nationality_country_aliases.append(term)
         nationality_terms=list(wikidata_nationalities)
+        for term in nationality_country_aliases:
+            if term not in nationality_terms:
+                nationality_terms.append(term)
         for country_qid in refs("P27"):
             for term in monolingual_claim_values(country_entities.get(country_qid,{}),"P1549"):
                 if term not in nationality_terms:
@@ -242,6 +260,7 @@ def main():
             "wikidata_birthplace_qids":" | ".join(refs("P19")),
             "wikidata_birthplace_labels":" | ".join(names("P19")),
             "wikidata_nationality_labels":" | ".join(wikidata_nationalities),
+            "wikidata_nationality_country_aliases":" | ".join(nationality_country_aliases),
             "wikidata_nationality_terms_labels_and_demonyms":" | ".join(nationality_terms),
             "catalog_nationality":catalog_nationality,
             "nationality_comparison_status":nationality_comparison,
