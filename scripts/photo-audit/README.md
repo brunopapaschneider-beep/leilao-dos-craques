@@ -9,18 +9,11 @@ Ferramenta de descoberta e auditoria preliminar no Wikimedia Commons. **Não gra
 - Não exporte chaves, tokens, e-mails ou outros dados pessoais.
 
 ## 1. Preparar a lista
-No Supabase de teste, exporte somente jogadores ativos sem imagem. Exemplo de SQL — confirme os nomes reais das colunas antes de executar:
+No Supabase de teste, use a consulta de leitura `export_catalog_for_photo_audit.sql`. Ela retorna ID, nome, clube, data de nascimento (se o campo existir) e QID (se houver), filtrando jogadores ativos, não lendários e sem foto.
 
-```sql
-select id, player_name, last_club as club
-from public.player_catalog
-where active = true
-  and coalesce(is_legend, false) = false
-  and (image_url is null or btrim(image_url) = '')
-order by last_club, player_name;
-```
+A estrutura atual do projeto de teste foi inspecionada em modo somente leitura: `player_catalog` não possui coluna de data de nascimento. Por isso, `birth_date` sai vazio até que exista uma fonte/campo validado; a consulta não tenta inferir datas. O recorte atual contém 708 jogadores.
 
-Salve como `players_without_photo.csv` na pasta do script.
+Salve a exportação como `players_without_photo.csv`. O QID e a data de nascimento são preservados no pipeline de sugestões para que a comparação biográfica funcione assim que os dados estiverem disponíveis.
 
 ## 2. Executar um piloto
 ```bash
@@ -160,7 +153,7 @@ O validador também aceita, opcionalmente, uma coluna de nascimento do lado do c
 
 O relatório acrescenta `catalog_birth_date` e `birth_date_comparison_status`, com estados como `EXACT_MATCH`, `PARTIAL_COMPATIBLE`, `MISMATCH`, `WIKIDATA_DATE_CONFLICT` e `CATALOG_DATE_MISSING`. Um conflito no Wikidata bloqueia a comparação automática; nenhuma dessas classificações aprova a identidade.
 
-**Limitação dos CSVs atuais:** os oito arquivos de lote existentes contêm apenas `id`, `player_name`, `club` e `wikidata_qid`; não incluem data de nascimento. Portanto, a execução atual registrará `CATALOG_DATE_MISSING` até que a exportação do catálogo inclua um dos campos opcionais. Não buscar nem inferir nascimento apenas pelo nome.
+**Exportação do catálogo:** os oito arquivos de lote foram atualizados a partir de uma leitura do projeto de teste e agora incluem `birth_date`. O campo está vazio nos 708 registros porque a tabela `player_catalog` ainda não possui data de nascimento. O script `suggest_qids.py` e o runner preservam a coluna até o enriquecimento biográfico; assim, quando o catálogo passar a fornecer datas verificadas, elas não serão descartadas no meio do fluxo. Não buscar nem inferir nascimento apenas pelo nome.
 
 ## 11. Resultado do enriquecimento biográfico corrigido — 15/12/2026
 
