@@ -4,8 +4,9 @@ from pathlib import Path
 from run_batch import input_digest, player_id, read_csv, save_state, write_csv, SCRIPTS
 
 class ResumableBatchHelpersTest(unittest.TestCase):
-    def test_qid_output_keeps_catalog_birth_date(self):
+    def test_qid_output_keeps_catalog_birth_date_and_nationality(self):
         self.assertIn("birth_date", SCRIPTS["qid"][2])
+        self.assertIn("catalog_nationality", SCRIPTS["qid"][2])
 
     def test_player_id_accepts_catalog_aliases(self):
         self.assertEqual(player_id({"id": "p-1"}), "p-1")
