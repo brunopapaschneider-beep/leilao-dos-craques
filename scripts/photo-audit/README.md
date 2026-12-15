@@ -88,3 +88,20 @@ O checkpoint é preservado no cache do GitHub Actions, separado por lote e por m
 Os jobs manuais são serializados para evitar lotes concorrentes. A execução de push é somente validação. O workflow permanece em modo somente leitura: não grava no Supabase, não aprova imagens e não altera produção.
 
 **Limitação operacional:** o checkpoint é salvo ao final de cada jogador e no encerramento do job. Uma interrupção abrupta do runner antes da etapa de salvamento do cache pode perder o progresso desde o último cache publicado; o CSV/checkpoint do artefato do run também deve ser preservado para auditoria. Antes de iniciar os oito lotes, validar uma execução manual controlada e uma retomada real a partir de checkpoint.
+
+## 7. Processamento integral em paralelo — 708 jogadores
+
+O workflow `.github/workflows/photo-audit-pilot.yml` agora possui uma matriz para executar os oito CSVs do catálogo em paralelo, tanto para Commons quanto para sugestões de QID:
+
+- Lotes 01 a 07: 100 jogadores por lote.
+- Lote 08: 8 jogadores.
+- Total: 708 jogadores.
+- Até quatro jobs simultâneos por modalidade (Commons e Wikidata).
+- Checkpoint independente por lote e modalidade; o mesmo CSV mantém o checkpoint nas retomadas.
+- Artefato individual por lote e modalidade, com CSV e checkpoint.
+
+A execução integral é disparada por um commit na branch `feature/robot-auditoria-fotos` com mensagem iniciada por `[run-photo-audit] EXECUTE_ALL_BATCHES`. A execução manual do workflow principal continua disponível para um lote isolado.
+
+O workflow auxiliar `photo-audit-all-batches.yml` fica restrito ao disparo manual, para evitar duplicidade com o disparo automático do workflow principal.
+
+**Atenção:** a matriz automatiza descoberta e triagem, não valida identidade nem licença. Os resultados devem ser revisados por pessoa antes de qualquer uso. Nenhuma escrita no Supabase ou alteração em produção é feita por esses jobs.
