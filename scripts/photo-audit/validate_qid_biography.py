@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Collect structured Wikidata biography context for P1 candidates; never approves identity."""
+import argparse, csv, json, re, time, urllib.parse, urllib.request, urllib.error
+from pathlib import Path
+
+API = "https://www.wikidata.org/w/api.php"
+UA = "LeilaoDosCraquesIdentityReview/1.0 (read-only research)"
+PROPS = {"P569":"birth_date","P19":"birthplace","P27":"nationality","P106":"occupation","P54":"teams","P1532":"representative_for"}
+
+def chunks(values, size=50):
+    for i in range(0, len(values), size):
+        yield values[i:i+size]
+
+def api(params, retries=4):
+    query = urllib.parse.urlencode({"format":"json", **params})
+    req = urllib.request.Request(API+"?"+query, headers={"User-Agent":UA})
+    for attempt in range(retries+1):
+        try:
+            with urllib.request.urlopen(req, timeout=35) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (429, 500, 503) or attempt >= retries:
+                raise
+            retry = exc.headers.get("Retry-After")
+            try: wait = float(retry) if retry else min(60, 5*(2**attempt))
+            except (TypeError, ValueError): wait = min(60, 5*(2**attempt))
+            time.sleep(max(1, wait))
+
+def qid_value(claim):
+    try:
+        value=claim["mainsnak"]["datavalue"]["value"]
+        return value.get("id","") if isinstance(value,dict) else ""
+    except (KeyError, TypeError):
+        return ""
+
+def time_value(claim):
+    try:
+        raw=claim["mainsnak"]["datavalue"]["value"]["time"]
+        return raw.lstrip("+").split("T",1)[0]
+    except (KeyError, TypeError, IndexError):
+        return ""
+
+def entity_labels(entity):
+    labels=entity.get("labels",{})
+    return [labels[k]["value"] for k in ("pt","en") if k in labels]
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--input",required=True); p.add_argument("--output",required=True)
+    p.add_argument("--delay",type=float,default=1.0)
+    args=p.parse_args()
+    with Path(args.input).open(encoding="utf-8-sig",newline="") as f:
+        rows=list(csv.DictReader(f))
+    rows=[r for r in rows if r.get("review_priority")=="P1_FOOTBALL_AND_EXACT_NAME" and r.get("candidate_qid")]
+    qids=list(dict.fromkeys(r["candidate_qid"].strip() for r in rows if re.fullmatch(r"Q[1-9][0-9]*",r["candidate_qid"].strip())))
+    entities={}
+    for batch in chunks(qids):
+        data=api({"action":"wbgetentities","ids":"|".join(batch),"props":"labels|descriptions|claims","languages":"pt|en","languagefallback":1})
+        entities.update(data.get("entities",{})); time.sleep(args.delay)
+    ref_ids=set()
+    for entity in entities.values():
+        claims=entity.get("claims",{})
+        for prop in PROPS:
+            for claim in claims.get(prop,[]):
+                ref=qid_value(claim)
+                if ref: ref_ids.add(ref)
+    ref_labels={}
+    for batch in chunks(sorted(ref_ids)):
+        data=api({"action":"wbgetentities","ids":"|".join(batch),"props":"labels","languages":"pt|en","languagefallback":1})
+        for qid,entity in data.get("entities",{}).items():
+            ref_labels[qid]=entity_labels(entity)
+        time.sleep(args.delay)
+    out=[]
+    for row in rows:
+        qid=row["candidate_qid"].strip()
+        entity=entities.get(qid,{})
+        claims=entity.get("claims",{})
+        def refs(prop):
+            ids=[]
+            for c in claims.get(prop,[]):
+                value=qid_value(c)
+                if value and value not in ids: ids.append(value)
+            return ids
+        birth=[]
+        for c in claims.get("P569",[]):
+            v=time_value(c)
+            if v and v not in birth: birth.append(v)
+        def names(prop):
+            vals=[]
+            for ref in refs(prop):
+                for label in ref_labels.get(ref,[]):
+                    if label not in vals: vals.append(label)
+            return vals
+        teams=names("P54")
+        club=(row.get("club") or "").strip().casefold()
+        club_match=any(club and (club in x.casefold() or x.casefold() in club) for x in teams)
+        occupation=names("P106")
+        description=entity.get("descriptions",{}).get("pt",{}).get("value","") or entity.get("descriptions",{}).get("en",{}).get("value","")
+        football_terms=("football","futebol","soccer")
+        football_context=any(t in (description+" "+" ".join(occupation)).casefold() for t in football_terms)
+        row_out=dict(row)
+        row_out.update({
+            "wikidata_label_pt_en":" | ".join(entity_labels(entity)),
+            "wikidata_description":description,
+            "wikidata_birth_date":" | ".join(birth),
+            "wikidata_birthplace_qids":" | ".join(refs("P19")),
+            "wikidata_birthplace_labels":" | ".join(names("P19")),
+            "wikidata_nationality_labels":" | ".join(names("P27")),
+            "wikidata_occupation_labels":" | ".join(occupation),
+            "wikidata_teams_labels":" | ".join(teams),
+            "catalog_club_text_match":"YES" if club_match else ("NO" if teams else "NO_TEAM_DATA"),
+            "football_context":"YES" if football_context else "NOT_ESTABLISHED",
+            "identity_decision":"BIOGRAPHICAL_CONTEXT_COLLECTED_PLAYER_SIDE_MATCH_REQUIRED",
+            "review_warning":"Não há confirmação automática. Comparar nascimento, clubes e fontes independentes do jogador do catálogo."
+        })
+        out.append(row_out)
+    columns=list(dict.fromkeys([*(rows[0].keys() if rows else []),
+        "wikidata_label_pt_en","wikidata_description","wikidata_birth_date","wikidata_birthplace_qids",
+        "wikidata_birthplace_labels","wikidata_nationality_labels","wikidata_occupation_labels",
+        "wikidata_teams_labels","catalog_club_text_match","football_context","identity_decision","review_warning"]))
+    with Path(args.output).open("w",encoding="utf-8-sig",newline="") as f:
+        w=csv.DictWriter(f,fieldnames=columns,extrasaction="ignore"); w.writeheader(); w.writerows(out)
+    print(f"P1 rows enriched: {len(out)}; distinct QIDs: {len(qids)}; no identity auto-approved.")
+
+if __name__=="__main__": main()
