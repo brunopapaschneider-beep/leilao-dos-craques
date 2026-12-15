@@ -1,11 +1,6 @@
 name: Photo audit — all catalog batches in parallel
 
 on:
-  push:
-    branches:
-      - feature/robot-auditoria-fotos
-    paths:
-      - ".github/workflows/photo-audit-all-batches.yml"
   workflow_dispatch:
 
 permissions:
