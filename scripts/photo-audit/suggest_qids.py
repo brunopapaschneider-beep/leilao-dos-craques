@@ -22,6 +22,14 @@ def norm(value):
 def valid_qid(value):
     return bool(re.fullmatch(r"Q[1-9][0-9]*", (value or "").strip().upper()))
 
+def catalog_birth_date(player):
+    """Preserve an explicit catalog DOB field; never infer it from the name."""
+    for key in ("birth_date", "date_of_birth", "dob", "birthdate"):
+        value = player.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
 def extract_aliases(raw):
     """Wikidata wbsearchentities returns aliases grouped by language."""
     if isinstance(raw, dict):
@@ -105,6 +113,7 @@ def main():
         club = (player.get("club") or player.get("last_club") or "").strip()
         if not player_id or not name:
             rows.append({"player_id": player_id, "player_name": name, "club": club,
+                         "birth_date": catalog_birth_date(player),
                          "review_status": "INPUT_MISSING_ID_OR_NAME"})
             continue
         found = {}
@@ -125,6 +134,7 @@ def main():
                 errors.append(language + ": " + str(exc)[:160])
         if not found:
             rows.append({"player_id": player_id, "player_name": name, "club": club,
+                         "birth_date": catalog_birth_date(player),
                          "review_status": "NO_WIKIDATA_SEARCH_RESULT" if not errors else "SEARCH_ERROR",
                          "search_error": " | ".join(errors)})
         for qid, item in found.items():
@@ -135,6 +145,7 @@ def main():
             relevance = football_relevance(description)
             rows.append({
                 "player_id": player_id, "player_name": name, "club": club,
+                "birth_date": catalog_birth_date(player),
                 "candidate_qid": qid, "candidate_label": label,
                 "candidate_description": description,
                 "candidate_aliases": " ; ".join(aliases),
@@ -146,7 +157,7 @@ def main():
                 "warning": "Sugestão textual. A descrição de futebol é apenas triagem; confirmar nascimento, clubes e identificadores externos antes de associar.",
             })
         print(f"[{index}/{len(players)}] {name}")
-    columns = ["player_id", "player_name", "club", "candidate_qid", "candidate_label",
+    columns = ["player_id", "player_name", "club", "birth_date", "candidate_qid", "candidate_label",
                "candidate_description", "candidate_aliases", "name_match_score",
                "football_relevance", "review_priority", "candidate_url", "review_status", "warning", "search_error"]
     with Path(args.output).open("w", encoding="utf-8-sig", newline="") as stream:
