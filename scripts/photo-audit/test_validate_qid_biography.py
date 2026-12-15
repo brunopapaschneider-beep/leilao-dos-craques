@@ -1,5 +1,5 @@
 import unittest
-from validate_qid_biography import qid_value, time_value, chunks, birth_date_quality, normalize_catalog_birth_date, compare_birth_dates, compare_nationality, monolingual_claim_values
+from validate_qid_biography import qid_value, time_value, chunks, birth_date_quality, normalize_catalog_birth_date, compare_birth_dates, compare_nationality, monolingual_claim_values, entity_aliases
 
 class BiographyHelpersTest(unittest.TestCase):
     def test_qid_value(self):
@@ -54,6 +54,14 @@ class BiographyHelpersTest(unittest.TestCase):
 
     def test_monolingual_demonym_missing_claims(self):
         self.assertEqual(monolingual_claim_values({}, "P1549"), [])
+
+    def test_explicit_country_aliases_pt_en(self):
+        entity={"aliases":{
+            "pt":[{"language":"pt","value":"Dinamarca"}],
+            "en":[{"language":"en","value":"Denmark"}],
+            "fr":[{"language":"fr","value":"Danemark"}],
+        }}
+        self.assertEqual(entity_aliases(entity), ["Dinamarca","Denmark"])
 
     def test_chunks(self):
         self.assertEqual(list(chunks([1,2,3],2)),[[1,2],[3]])
