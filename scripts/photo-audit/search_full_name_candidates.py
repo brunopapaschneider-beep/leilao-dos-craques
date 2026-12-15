@@ -49,7 +49,8 @@ def search_full_names(input_path, output_path, delay=0.4, limit=10):
                 "type": "item",
                 "limit": limit,
             })
-            for item in data.get("search", []):
+            search_items = data.get("search", [])
+            for item in search_items:
                 qid = item.get("id", "")
                 if not qid or qid in seen:
                     continue
@@ -70,6 +71,8 @@ def search_full_names(input_path, output_path, delay=0.4, limit=10):
                     "review_status": "FULL_NAME_SEARCH_PENDING_BIOGRAPHY",
                     "warning": "Busca pelo nome completo em fonte externa; não confirma identidade.",
                 })
+            if search_items:
+                break
             time.sleep(delay)
     columns = list(dict.fromkeys([
         *(players[0].keys() if players else []),
