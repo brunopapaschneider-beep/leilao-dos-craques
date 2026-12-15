@@ -1,6 +1,13 @@
 name: QID biographical context — 708 players
 
 on:
+  push:
+    branches:
+      - feature/robot-auditoria-fotos
+    paths:
+      - '.github/workflows/qid-biographical-context.yml'
+      - 'scripts/photo-audit/validate_qid_biography.py'
+      - 'scripts/photo-audit/test_validate_qid_biography.py'
   workflow_dispatch:
     inputs:
       source_run_id:
