@@ -5,7 +5,7 @@ from pathlib import Path
 
 API = "https://www.wikidata.org/w/api.php"
 UA = "LeilaoDosCraquesIdentityReview/1.0 (read-only research)"
-VERSION = "1.0.3"  # Date quality classification and test repair
+VERSION = "1.0.4"  # Separate comparison against externally verified reference birth dates
 PROPS = {"P569":"birth_date","P19":"birthplace","P27":"nationality","P106":"occupation","P54":"teams","P1532":"representative_for"}
 
 def chunks(values, size=50):
@@ -84,6 +84,13 @@ def normalize_catalog_birth_date(value):
         return value+"-00-00"
     return "UNPARSEABLE:"+value
 
+def compare_reference_birth_date(reference_value, wikidata_values, wikidata_status):
+    """Compare a sourced reference date separately from any catalog date field."""
+    reference=(reference_value or "").strip()
+    if not reference:
+        return "REFERENCE_DATE_MISSING"
+    status=compare_birth_dates(reference, wikidata_values, wikidata_status)
+    return "REFERENCE_"+status
 def normalize_identity_text(value):
     """Normalize labels for conservative exact-text comparison only."""
     value=unicodedata.normalize("NFKD", value or "")
@@ -241,6 +248,8 @@ def main():
         row_out=dict(row)
         catalog_birth_date=next((row.get(k, "") for k in ("birth_date","date_of_birth","dob","birthdate") if row.get(k, "").strip()), "")
         birth_comparison=compare_birth_dates(catalog_birth_date,birth,birth_status)
+        reference_birth_date=(row.get("reference_birth_date") or "").strip()
+        reference_birth_date_comparison=compare_reference_birth_date(reference_birth_date,birth,birth_status)
         catalog_nationality=next((row.get(k, "").strip() for k in ("catalog_nationality","nationality") if row.get(k, "").strip()), "")
         wikidata_nationalities=names("P27")
         # P27 gives country entities; P1549 provides explicitly stated demonyms.
@@ -268,6 +277,10 @@ def main():
             "wikidata_birth_date_claim_count":str(len(birth)),
             "catalog_birth_date":catalog_birth_date,
             "birth_date_comparison_status":birth_comparison,
+            "reference_birth_date":reference_birth_date,
+            "reference_birth_date_source":(row.get("reference_source") or "").strip(),
+            "reference_birth_date_source_url":(row.get("reference_source_url") or "").strip(),
+            "reference_birth_date_comparison_status":reference_birth_date_comparison,
             "wikidata_birthplace_qids":" | ".join(refs("P19")),
             "wikidata_birthplace_labels":" | ".join(names("P19")),
             "wikidata_nationality_labels":" | ".join(wikidata_nationalities),
@@ -285,7 +298,7 @@ def main():
         out.append(row_out)
     columns=list(dict.fromkeys([*(rows[0].keys() if rows else []),
         "wikidata_label_pt_en","wikidata_description","wikidata_birth_date","wikidata_birth_date_preferred",
-        "wikidata_birth_date_status","wikidata_birth_date_claim_count","catalog_birth_date","birth_date_comparison_status","wikidata_birthplace_qids",
+        "wikidata_birth_date_status","wikidata_birth_date_claim_count","catalog_birth_date","birth_date_comparison_status","reference_birth_date","reference_birth_date_source","reference_birth_date_source_url","reference_birth_date_comparison_status","wikidata_birthplace_qids",
         "wikidata_birthplace_labels","wikidata_nationality_labels","wikidata_nationality_country_aliases","wikidata_nationality_terms_labels_and_demonyms","catalog_nationality","nationality_comparison_status","wikidata_occupation_labels",
         "wikidata_teams_labels","catalog_club_text_match","football_context","identity_decision","review_warning"]))
     with Path(args.output).open("w",encoding="utf-8-sig",newline="") as f:
