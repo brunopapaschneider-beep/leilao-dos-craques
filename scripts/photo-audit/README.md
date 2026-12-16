@@ -180,3 +180,11 @@ Os relatórios devem ser tratados como evidência de triagem. Nenhum QID foi apr
 ## 12. Comparação conservadora de nacionalidade — 15/12/2026
 
 O validador também aceita `catalog_nationality` (ou `nationality`) na entrada e compara com os rótulos de nacionalidade P27 do Wikidata. A comparação remove diferenças de acentuação e pontuação, mas exige igualdade textual normalizada; não presume equivalência de gentílicos, traduções ou nacionalidades históricas. Estados: `EXACT_TEXT_MATCH`, `NO_EXACT_TEXT_MATCH`, `CATALOG_NATIONALITY_MISSING` e `WIKIDATA_NATIONALITY_MISSING`. É um sinal auxiliar, não prova de identidade.
+
+## 13. Execução integral — checkpoint operacional 16/12/2026
+
+A execução integral da matriz deve ser disparada na branch `feature/robot-auditoria-fotos` por um commit cujo assunto comece exatamente com `[run-photo-audit] EXECUTE_ALL_BATCHES`. Como o workflow auxiliar não está conectado a uma ação de dispatch nesta integração, o disparo por push é o caminho operacional utilizado. O commit precisa alterar um arquivo dentro de `scripts/photo-audit/**`, pois o workflow possui filtro de caminhos.
+
+A matriz esperada é de 8 lotes Commons + 8 lotes Wikidata, com até quatro jobs simultâneos por modalidade. Cada job deve publicar CSV e checkpoint próprios. A execução só será considerada concluída após conferir os 16 jobs e os artefatos; o sucesso do job de validação unitária, isoladamente, não comprova execução dos lotes.
+
+O checkpoint deve ser retomado por lote/modalidade, sem reiniciar os lotes já concluídos. Não alterar os CSVs de entrada durante a execução. Nenhuma aprovação de identidade/licença, escrita no Supabase, migração ou alteração de produção é permitida por este fluxo.
