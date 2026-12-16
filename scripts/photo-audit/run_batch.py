@@ -81,8 +81,15 @@ def validate_checkpoint(saved, mode, digest, valid_ids):
         for pid, rows in section.items():
             if not isinstance(rows, list) or not rows or any(not isinstance(row, dict) for row in rows):
                 return f"checkpoint {section_name}[{pid}] must be a non-empty list of objects"
-            if any((row.get("player_id") or "").strip() != pid for row in rows):
-                return f"checkpoint {section_name}[{pid}] contains a missing or mismatched player_id"
+            for row in rows:
+                row_pid = row.get("player_id")
+                if not isinstance(row_pid, str) or row_pid.strip() != pid:
+                    return f"checkpoint {section_name}[{pid}] contains a missing or mismatched player_id"
+                status = row.get("review_status")
+                if not isinstance(status, str):
+                    return f"checkpoint {section_name}[{pid}] contains a missing or invalid review_status"
+                if status != "SEARCH_ERROR" and status not in TERMINAL_STATUSES[mode]:
+                    return f"checkpoint {section_name}[{pid}] contains a non-terminal review_status"
             has_search_error = any(row.get("review_status") == "SEARCH_ERROR" for row in rows)
             if section_name == "processed" and has_search_error:
                 return f"checkpoint processed[{pid}] contains SEARCH_ERROR"
