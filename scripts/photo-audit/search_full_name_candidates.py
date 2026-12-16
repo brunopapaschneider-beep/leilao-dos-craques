@@ -72,8 +72,6 @@ def search_full_names(input_path, output_path, delay=0.4, limit=10):
                     "warning": "Busca pelo nome completo em fonte externa; não confirma identidade.",
                 })
             time.sleep(delay)
-            if search_items:
-                break
     columns = list(dict.fromkeys([
         *(players[0].keys() if players else []),
         "candidate_qid", "candidate_label", "candidate_description", "candidate_aliases",
