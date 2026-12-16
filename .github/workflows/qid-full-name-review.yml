@@ -10,6 +10,7 @@ on:
       - 'scripts/photo-audit/search_full_name_candidates.py'
       - 'scripts/photo-audit/test_search_full_name_candidates.py'
       - 'scripts/photo-audit/validate_qid_biography.py'
+      - 'scripts/photo-audit/test_validate_qid_biography.py'
       - 'scripts/photo-audit/catalog_nationality_snapshot.csv'
   workflow_dispatch:
 
