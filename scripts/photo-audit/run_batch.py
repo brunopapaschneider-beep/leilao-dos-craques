@@ -57,6 +57,34 @@ def save_state(path, state):
     temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     temporary.replace(target)
 
+def validate_checkpoint(saved, mode, digest, valid_ids):
+    """Return an error string for unsafe checkpoint data; never trust its shape."""
+    if not isinstance(saved, dict):
+        return "checkpoint root must be a JSON object"
+    if saved.get("version") != 2 or saved.get("mode") != mode or saved.get("input_sha256") != digest:
+        return "checkpoint identity does not match version/mode/input"
+    processed = saved.get("processed")
+    pending = saved.get("pending")
+    if not isinstance(processed, dict) or not isinstance(pending, dict):
+        return "checkpoint processed/pending must be JSON objects"
+    if set(processed).intersection(pending):
+        return "checkpoint has IDs in both processed and pending"
+    for section_name, section in (("processed", processed), ("pending", pending)):
+        unknown = set(section) - valid_ids
+        if unknown:
+            return f"checkpoint {section_name} contains IDs absent from the input"
+        for pid, rows in section.items():
+            if not isinstance(rows, list) or not rows or any(not isinstance(row, dict) for row in rows):
+                return f"checkpoint {section_name}[{pid}] must be a non-empty list of objects"
+            if any((row.get("player_id") or "").strip() != pid for row in rows):
+                return f"checkpoint {section_name}[{pid}] contains a missing or mismatched player_id"
+            has_search_error = any(row.get("review_status") == "SEARCH_ERROR" for row in rows)
+            if section_name == "processed" and has_search_error:
+                return f"checkpoint processed[{pid}] contains SEARCH_ERROR"
+            if section_name == "pending" and not has_search_error:
+                return f"checkpoint pending[{pid}] has no SEARCH_ERROR row"
+    return None
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=SCRIPTS, required=True)
@@ -95,12 +123,19 @@ def main():
     if checkpoint_path.is_file():
         try:
             saved = json.loads(checkpoint_path.read_text(encoding="utf-8"))
-            if saved.get("version") == 2 and saved.get("mode") == args.mode and saved.get("input_sha256") == digest:
-                state = saved
-            else:
-                print("Checkpoint incompatível com modo/CSV atual; iniciando checkpoint novo.")
-        except (ValueError, OSError):
-            print("Checkpoint inválido; iniciando checkpoint novo.")
+        except (ValueError, OSError) as exc:
+            print(f"Checkpoint ilegível ({exc}); execução bloqueada para evitar perda de progresso.", file=sys.stderr)
+            return 2
+        if isinstance(saved, dict) and (
+            saved.get("version") != 2 or saved.get("mode") != args.mode or saved.get("input_sha256") != digest
+        ):
+            print("Checkpoint de outra versão/modo/CSV; iniciando checkpoint novo.")
+        else:
+            checkpoint_error = validate_checkpoint(saved, args.mode, digest, set(ids))
+            if checkpoint_error:
+                print("Checkpoint inconsistente: " + checkpoint_error + ". Execução bloqueada.", file=sys.stderr)
+                return 2
+            state = saved
 
     script_name, default_output, output_columns = SCRIPTS[args.mode]
     script_path = Path(__file__).resolve().parent / script_name
