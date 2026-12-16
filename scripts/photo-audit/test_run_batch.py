@@ -4,6 +4,35 @@ from pathlib import Path
 from run_batch import input_digest, player_id, read_csv, save_state, write_csv, SCRIPTS
 
 class ResumableBatchHelpersTest(unittest.TestCase):
+    def test_checkpoint_rejects_invalid_processed_pending_types(self):
+        from run_batch import validate_checkpoint
+        saved = {
+            "version": 2, "mode": "commons", "input_sha256": "digest",
+            "processed": [], "pending": {},
+        }
+        self.assertIn(
+            "must be JSON objects",
+            validate_checkpoint(saved, "commons", "digest", {"p1"}),
+        )
+
+    def test_checkpoint_rejects_player_id_mismatch_and_overlap(self):
+        from run_batch import validate_checkpoint
+        saved = {
+            "version": 2, "mode": "commons", "input_sha256": "digest",
+            "processed": {"p1": [{"player_id": "p2", "review_status": "NO_MATCH"}]},
+            "pending": {},
+        }
+        self.assertIn(
+            "mismatched player_id",
+            validate_checkpoint(saved, "commons", "digest", {"p1", "p2"}),
+        )
+        saved["processed"] = {"p1": [{"player_id": "p1", "review_status": "NO_MATCH"}]}
+        saved["pending"] = {"p1": [{"player_id": "p1", "review_status": "SEARCH_ERROR"}]}
+        self.assertIn(
+            "both processed and pending",
+            validate_checkpoint(saved, "commons", "digest", {"p1"}),
+        )
+
     def test_qid_output_keeps_catalog_birth_date_and_nationality(self):
         self.assertIn("birth_date", SCRIPTS["qid"][2])
         self.assertIn("catalog_nationality", SCRIPTS["qid"][2])
