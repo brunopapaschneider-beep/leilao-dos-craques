@@ -36,8 +36,10 @@ class SearchFullNameCandidatesTests(unittest.TestCase):
                 "concepturi": "https://www.wikidata.org/entity/Q123",
                 "match": {"text": "João Victor Broad Moreira Guimaraes"},
             }]}
-            with patch("search_full_name_candidates.api", return_value=payload), patch("search_full_name_candidates.time.sleep"):
+            with patch("search_full_name_candidates.api", side_effect=[payload, payload]) as api_mock, patch("search_full_name_candidates.time.sleep"):
                 result = search_full_names(source, output, delay=0, limit=10)
+            self.assertEqual(api_mock.call_count, 2)
+            self.assertEqual([call.args[0]["language"] for call in api_mock.call_args_list], ["pt", "en"])
             self.assertEqual(len(result), 1)
             self.assertEqual(result[0]["candidate_qid"], "Q123")
             self.assertEqual(result[0]["review_priority"], "P2_REVIEW_CONTEXT")
