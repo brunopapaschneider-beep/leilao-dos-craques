@@ -143,6 +143,23 @@ def main():
                         row["review_status"] = "SEARCH_ERROR"
                         prior_error = (row.get("error") or "").strip()
                         row["error"] = (prior_error + "; " + process_error if prior_error else process_error)[:300]
+                # Fail closed if a child returns rows for another player (or
+                # omits the player ID). Multiple candidate rows are valid, but
+                # every row must belong to the one player processed in this call.
+                mismatched_rows = [
+                    row for row in last_rows
+                    if (row.get("player_id") or "").strip() != pid
+                ]
+                if mismatched_rows:
+                    last_rows = [{
+                        "player_id": pid,
+                        "player_name": player.get("player_name") or player.get("name", ""),
+                        "review_status": "SEARCH_ERROR",
+                        "error": (
+                            "Child output contained missing or mismatched player_id; "
+                            "expected " + pid
+                        )[:300],
+                    }]
                 has_error = any(row.get("review_status") == "SEARCH_ERROR" for row in last_rows)
                 if child.returncode == 0 and last_rows and not has_error:
                     break
