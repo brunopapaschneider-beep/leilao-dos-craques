@@ -10,6 +10,11 @@ import tempfile
 import time
 from pathlib import Path
 
+TERMINAL_STATUSES = {
+    "commons": {"HUMAN_REVIEW_REQUIRED", "NO_VERIFIED_COMMONS_MATCH", "NO_STRICT_NAME_MATCH"},
+    "qid": {"MANUAL_IDENTITY_REVIEW_REQUIRED", "NO_WIKIDATA_SEARCH_RESULT"},
+}
+
 SCRIPTS = {
     "commons": ("discover_commons.py", "commons_candidates.csv", [
         "player_id", "player_name", "club", "wikidata_qid", "discovery_method",
@@ -193,6 +198,21 @@ def main():
                         "error": (
                             "Child output contained missing or mismatched player_id; "
                             "expected " + pid
+                        )[:300],
+                    }]
+                invalid_status_rows = [
+                    row for row in last_rows
+                    if row.get("review_status") not in TERMINAL_STATUSES[args.mode]
+                    and row.get("review_status") != "SEARCH_ERROR"
+                ]
+                if invalid_status_rows:
+                    last_rows = [{
+                        "player_id": pid,
+                        "player_name": player.get("player_name") or player.get("name", ""),
+                        "review_status": "SEARCH_ERROR",
+                        "error": (
+                            "Child output contained missing or non-terminal review_status: "
+                            + ", ".join(sorted({str(row.get("review_status") or "MISSING") for row in invalid_status_rows}))
                         )[:300],
                     }]
                 has_error = any(row.get("review_status") == "SEARCH_ERROR" for row in last_rows)
