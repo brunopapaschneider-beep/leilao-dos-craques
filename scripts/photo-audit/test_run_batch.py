@@ -15,6 +15,24 @@ class ResumableBatchHelpersTest(unittest.TestCase):
             validate_checkpoint(saved, "commons", "digest", {"p1"}),
         )
 
+    def test_checkpoint_rejects_non_string_player_id_and_nonterminal_processed_status(self):
+        from run_batch import validate_checkpoint
+        saved = {
+            "version": 2, "mode": "commons", "input_sha256": "digest",
+            "processed": {"p1": [{"player_id": 1, "review_status": "HUMAN_REVIEW_REQUIRED"}]},
+            "pending": {},
+        }
+        self.assertIn(
+            "missing or mismatched player_id",
+            validate_checkpoint(saved, "commons", "digest", {"p1"}),
+        )
+        saved["processed"]["p1"][0]["player_id"] = "p1"
+        saved["processed"]["p1"][0]["review_status"] = "INPUT_MISSING_ID_OR_NAME"
+        self.assertIn(
+            "non-terminal review_status",
+            validate_checkpoint(saved, "commons", "digest", {"p1"}),
+        )
+
     def test_checkpoint_rejects_player_id_mismatch_and_overlap(self):
         from run_batch import validate_checkpoint
         saved = {
