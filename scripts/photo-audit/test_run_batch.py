@@ -156,5 +156,49 @@ class ResumableBatchHelpersTest(unittest.TestCase):
             self.assertEqual(saved["pending"]["p1"][0]["review_status"], "SEARCH_ERROR")
             self.assertIn("late failure after partial output", saved["pending"]["p1"][0]["error"])
 
+    def test_runner_rejects_output_for_another_player_id(self):
+        import csv
+        import json
+        import sys
+        from unittest.mock import patch
+        import run_batch
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "players.csv"
+            output = root / "results.csv"
+            checkpoint = root / "checkpoint.json"
+            with source.open("w", encoding="utf-8", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=["id", "player_name", "club"])
+                writer.writeheader()
+                writer.writerow({"id": "expected-p1", "player_name": "Player One", "club": "Club A"})
+
+            def fake_child(command, capture_output, text):
+                output_path = Path(command[command.index("--output") + 1])
+                columns = run_batch.SCRIPTS["commons"][2]
+                with output_path.open("w", encoding="utf-8-sig", newline="") as stream:
+                    writer = csv.DictWriter(stream, fieldnames=columns)
+                    writer.writeheader()
+                    writer.writerow({
+                        "player_id": "wrong-p2",
+                        "player_name": "Player Two",
+                        "review_status": "HUMAN_REVIEW_REQUIRED",
+                    })
+                return type("Completed", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+            args = [
+                "run_batch.py", "--mode", "commons", "--input", str(source),
+                "--output", str(output), "--checkpoint", str(checkpoint),
+                "--limit", "1", "--delay", "0", "--retries", "1",
+            ]
+            with patch.object(sys, "argv", args), patch.object(run_batch.subprocess, "run", side_effect=fake_child), patch.object(run_batch.time, "sleep"):
+                self.assertEqual(run_batch.main(), 1)
+
+            saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+            self.assertEqual(saved["processed"], {})
+            self.assertEqual(set(saved["pending"]), {"expected-p1"})
+            self.assertEqual(saved["pending"]["expected-p1"][0]["review_status"], "SEARCH_ERROR")
+            self.assertIn("mismatched player_id", saved["pending"]["expected-p1"][0]["error"])
+
 if __name__ == "__main__":
     unittest.main()
