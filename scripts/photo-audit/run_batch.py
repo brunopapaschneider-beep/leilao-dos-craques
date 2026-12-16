@@ -133,6 +133,16 @@ def main():
                                   "player_name": player.get("player_name") or player.get("name", ""),
                                   "review_status": "SEARCH_ERROR",
                                   "error": (child.stderr or child.stdout or "script did not create output")[:300]}]
+                # A non-zero child exit is a failed attempt even when the child
+                # left a syntactically valid but incomplete CSV behind. Never let
+                # partial output advance the checkpoint as completed.
+                if child.returncode != 0:
+                    process_error = (child.stderr or child.stdout or
+                                     f"discovery script exited with code {child.returncode}").strip()
+                    for row in last_rows:
+                        row["review_status"] = "SEARCH_ERROR"
+                        prior_error = (row.get("error") or "").strip()
+                        row["error"] = (prior_error + "; " + process_error if prior_error else process_error)[:300]
                 has_error = any(row.get("review_status") == "SEARCH_ERROR" for row in last_rows)
                 if child.returncode == 0 and last_rows and not has_error:
                     break
