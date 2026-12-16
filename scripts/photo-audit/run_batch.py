@@ -119,14 +119,16 @@ def main():
     if args.limit < 1 or args.retries < 1 or args.delay < 0:
         print("--limit e --retries devem ser positivos; --delay não pode ser negativo.", file=sys.stderr)
         return 2
-    players = players[:args.limit]
-    ids = [player_id(row) for row in players]
-    if any(not value for value in ids):
+    all_ids = [player_id(row) for row in players]
+    if any(not value for value in all_ids):
         print("Há jogador sem ID; corrija o CSV antes de processar.", file=sys.stderr)
         return 2
-    if len(ids) != len(set(ids)):
-        print("Há IDs duplicados no lote; execução bloqueada para evitar duplicidade.", file=sys.stderr)
+    if len(all_ids) != len(set(all_ids)):
+        print("Há IDs duplicados no CSV; execução bloqueada para evitar duplicidade.", file=sys.stderr)
         return 2
+    valid_input_ids = set(all_ids)
+    players = players[:args.limit]
+    ids = [player_id(row) for row in players]
 
     digest = input_digest(source)
     checkpoint_path = Path(args.checkpoint)
@@ -143,7 +145,7 @@ def main():
         ):
             print("Checkpoint de outra versão/modo/CSV; iniciando checkpoint novo.")
         else:
-            checkpoint_error = validate_checkpoint(saved, args.mode, digest, set(ids))
+            checkpoint_error = validate_checkpoint(saved, args.mode, digest, valid_input_ids)
             if checkpoint_error:
                 print("Checkpoint inconsistente: " + checkpoint_error + ". Execução bloqueada.", file=sys.stderr)
                 return 2
