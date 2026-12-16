@@ -1,5 +1,5 @@
 import unittest
-from validate_qid_biography import qid_value, time_value, chunks, birth_date_quality, normalize_catalog_birth_date, compare_birth_dates, compare_nationality, monolingual_claim_values, entity_aliases
+from validate_qid_biography import qid_value, time_value, chunks, birth_date_quality, normalize_catalog_birth_date, compare_birth_dates, compare_nationality, compare_reference_birth_date, monolingual_claim_values, entity_aliases
 
 class BiographyHelpersTest(unittest.TestCase):
     def test_qid_value(self):
@@ -28,6 +28,14 @@ class BiographyHelpersTest(unittest.TestCase):
         self.assertEqual(compare_birth_dates("1990-02-03", ["1990-02-03","1991-02-03"], "CONFLICTING_FULL_DATES"), "WIKIDATA_DATE_CONFLICT")
     def test_compare_catalog_missing(self):
         self.assertEqual(compare_birth_dates("", ["1990-02-03"], "SINGLE_FULL_DATE"), "CATALOG_DATE_MISSING")
+    def test_reference_birth_date_exact_match_is_separate(self):
+        self.assertEqual(compare_reference_birth_date("1990-02-03", ["1990-02-03"], "SINGLE_FULL_DATE"), "REFERENCE_EXACT_MATCH")
+
+    def test_reference_birth_date_mismatch_is_separate(self):
+        self.assertEqual(compare_reference_birth_date("1990-02-03", ["1991-02-03"], "SINGLE_FULL_DATE"), "REFERENCE_MISMATCH")
+
+    def test_reference_birth_date_missing_is_explicit(self):
+        self.assertEqual(compare_reference_birth_date("", ["1990-02-03"], "SINGLE_FULL_DATE"), "REFERENCE_DATE_MISSING")
     def test_nationality_exact_match_normalizes_accents(self):
         self.assertEqual(compare_nationality("Brasil", ["Brasil"]), "EXACT_TEXT_MATCH")
         self.assertEqual(compare_nationality("Brasil", ["Brasil", "Brazil"]), "EXACT_TEXT_MATCH")
