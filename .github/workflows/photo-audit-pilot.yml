@@ -36,12 +36,12 @@ permissions:
 
 # Do not cancel a running batch when another dispatch arrives.
 concurrency:
-  group: photo-audit-${{ (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[run-photo-audit] EXECUTE_BATCH')) && 'global-batch' || github.run_id }}
+  group: photo-audit-${{ (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, '[run-photo-audit] EXECUTE_BATCH ')) && 'global-batch' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   validate-only:
-    if: github.event_name == 'push' && !startsWith(github.event.head_commit.message, '[run-photo-audit] EXECUTE_BATCH')
+    if: github.event_name == 'push' && !startsWith(github.event.head_commit.message, '[run-photo-audit] EXECUTE_BATCH ') && !startsWith(github.event.head_commit.message, '[run-photo-audit] EXECUTE_ALL_BATCHES')
     name: Validate code only (no API batch)
     runs-on: ubuntu-latest
     steps:
@@ -58,7 +58,7 @@ jobs:
           python -m unittest discover -v
 
   commons-batch:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[run-photo-audit] EXECUTE_BATCH'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[run-photo-audit] EXECUTE_BATCH '))
     name: Commons discovery (resumable)
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -107,7 +107,7 @@ jobs:
           retention-days: 30
 
   qid-suggestions:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[run-photo-audit] EXECUTE_BATCH'))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.event.head_commit.message, '[run-photo-audit] EXECUTE_BATCH '))
     name: Wikidata QID suggestions (resumable)
     runs-on: ubuntu-latest
     timeout-minutes: 180
