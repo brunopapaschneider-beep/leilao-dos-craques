@@ -106,5 +106,55 @@ class ResumableBatchHelpersTest(unittest.TestCase):
             _, rows = run_batch.read_csv(output)
             self.assertEqual({row["player_id"] for row in rows}, {"p1", "p2"})
 
+    def test_runner_does_not_complete_partial_output_after_nonzero_exit(self):
+        import csv
+        import json
+        import sys
+        from unittest.mock import patch
+        import run_batch
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "players.csv"
+            output = root / "results.csv"
+            checkpoint = root / "checkpoint.json"
+            with source.open("w", encoding="utf-8", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=["id", "player_name", "club"])
+                writer.writeheader()
+                writer.writerow({"id": "p1", "player_name": "Player One", "club": "Club A"})
+
+            def fake_child(command, capture_output, text):
+                output_path = Path(command[command.index("--output") + 1])
+                columns = run_batch.SCRIPTS["commons"][2]
+                # Simulate a child that writes a plausible partial result but then
+                # exits unsuccessfully. The runner must not checkpoint it as done.
+                with output_path.open("w", encoding="utf-8-sig", newline="") as stream:
+                    writer = csv.DictWriter(stream, fieldnames=columns)
+                    writer.writeheader()
+                    writer.writerow({
+                        "player_id": "p1",
+                        "player_name": "Player One",
+                        "review_status": "HUMAN_REVIEW_REQUIRED",
+                    })
+                return type("Completed", (), {
+                    "returncode": 1,
+                    "stdout": "",
+                    "stderr": "late failure after partial output",
+                })()
+
+            args = [
+                "run_batch.py", "--mode", "commons", "--input", str(source),
+                "--output", str(output), "--checkpoint", str(checkpoint),
+                "--limit", "1", "--delay", "0", "--retries", "1",
+            ]
+            with patch.object(sys, "argv", args), patch.object(run_batch.subprocess, "run", side_effect=fake_child), patch.object(run_batch.time, "sleep"):
+                self.assertEqual(run_batch.main(), 1)
+
+            saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+            self.assertEqual(saved["processed"], {})
+            self.assertEqual(set(saved["pending"]), {"p1"})
+            self.assertEqual(saved["pending"]["p1"][0]["review_status"], "SEARCH_ERROR")
+            self.assertIn("late failure after partial output", saved["pending"]["p1"][0]["error"])
+
 if __name__ == "__main__":
     unittest.main()
