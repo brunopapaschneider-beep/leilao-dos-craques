@@ -1,0 +1,118 @@
+name: Photo audit cache E2E (synthetic only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "Primeira execução: seed. Segunda execução: verify."
+        required: true
+        type: choice
+        options:
+          - seed
+          - verify
+      cache_namespace:
+        description: "Namespace isolado do teste; use o mesmo nas duas execuções."
+        required: true
+        default: "synthetic-checkpoint-v1"
+        type: string
+      seed_run_id:
+        description: "Run ID da etapa seed; informe 0 na etapa seed e o ID retornado na etapa verify."
+        required: true
+        default: "0"
+        type: string
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: photo-audit-cache-e2e-${{ inputs.cache_namespace }}
+  cancel-in-progress: false
+
+jobs:
+  cache-roundtrip:
+    name: Cache E2E — ${{ inputs.stage }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate seed run ID (verify only)
+        if: inputs.stage == 'verify'
+        env:
+          SEED_RUN_ID: ${{ inputs.seed_run_id }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          value = os.environ["SEED_RUN_ID"]
+          if not re.fullmatch(r"[0-9]{5,20}", value):
+              raise SystemExit("seed_run_id deve ser o Run ID numérico exibido na execução seed.")
+          print("Run ID da execução seed validado.")
+          PY
+      - name: Print seed run ID (seed only)
+        if: inputs.stage == 'seed'
+        run: echo "SEED_RUN_ID=${{ github.run_id }}"
+      - name: Create synthetic checkpoint (seed only)
+        if: inputs.stage == 'seed'
+        run: |
+          mkdir -p .cache-e2e
+          cat > .cache-e2e/checkpoint.json <<'JSON'
+          {
+            "processed": {
+              "synthetic-player-001": [
+                {
+                  "player_id": "synthetic-player-001",
+                  "status": "HUMAN_REVIEW_REQUIRED"
+                }
+              ]
+            },
+            "pending": {
+              "synthetic-player-002": [
+                {
+                  "player_id": "synthetic-player-002",
+                  "status": "SEARCH_ERROR"
+                }
+              ]
+            }
+          }
+          JSON
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path(".cache-e2e/checkpoint.json").read_text())
+          assert list(p["processed"]) == ["synthetic-player-001"]
+          assert list(p["pending"]) == ["synthetic-player-002"]
+          print("Checkpoint sintético criado e validado.")
+          PY
+
+      - name: Save isolated synthetic cache (seed only)
+        if: inputs.stage == 'seed'
+        uses: actions/cache/save@v4
+        with:
+          path: .cache-e2e
+          key: ${{ runner.os }}-photo-audit-cache-e2e-${{ inputs.cache_namespace }}-${{ github.run_id }}
+
+      - name: Restore previous run cache (verify only)
+        if: inputs.stage == 'verify'
+        id: restore
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache-e2e
+          key: ${{ runner.os }}-photo-audit-cache-e2e-${{ inputs.cache_namespace }}-${{ inputs.seed_run_id }}
+          fail-on-cache-miss: true
+
+      - name: Verify restored checkpoint (verify only)
+        if: inputs.stage == 'verify'
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path(".cache-e2e/checkpoint.json")
+          if not path.is_file():
+              raise SystemExit("Falha: checkpoint não foi restaurado do cache.")
+          state = json.loads(path.read_text())
+          assert set(state) == {"processed", "pending"}
+          assert list(state["processed"]) == ["synthetic-player-001"]
+          assert list(state["pending"]) == ["synthetic-player-002"]
+          assert state["processed"]["synthetic-player-001"][0]["status"] == "HUMAN_REVIEW_REQUIRED"
+          assert state["pending"]["synthetic-player-002"][0]["status"] == "SEARCH_ERROR"
+          print("PASS: checkpoint sintético restaurado de outra execução e conteúdo íntegro.")
+          PY

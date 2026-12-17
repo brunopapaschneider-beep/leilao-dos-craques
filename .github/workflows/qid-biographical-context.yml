@@ -1,0 +1,78 @@
+name: QID biographical context — 708 players
+
+on:
+  push:
+    branches:
+      - feature/robot-auditoria-fotos
+    paths:
+      - '.github/workflows/qid-biographical-context.yml'
+      - 'scripts/photo-audit/validate_qid_biography.py'
+      - 'scripts/photo-audit/test_validate_qid_biography.py'
+      - 'scripts/photo-audit/merge_catalog_nationality.py'
+      - 'scripts/photo-audit/test_merge_catalog_nationality.py'
+      - 'scripts/photo-audit/catalog_nationality_snapshot.csv'
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Completed photo-audit matrix run ID"
+        required: true
+        default: "49547862584"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: qid-biography-context
+  cancel-in-progress: false
+
+jobs:
+  enrich:
+    name: Biography context — ${{ matrix.batch_id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        batch_id: [lote-01, lote-02, lote-03, lote-04, lote-05, lote-06, lote-07, lote-08]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/robot-auditoria-fotos
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download source QID artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: sugestoes-${{ matrix.batch_id }}-qid
+          path: source
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id || '49547862584' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Merge catalog nationality into QID source
+        run: |
+          python -m py_compile scripts/photo-audit/merge_catalog_nationality.py
+          python scripts/photo-audit/merge_catalog_nationality.py \
+            --input "source/resultado_${{ matrix.batch_id }}_qid.csv" \
+            --snapshot scripts/photo-audit/catalog_nationality_snapshot.csv \
+            --output "source/resultado_${{ matrix.batch_id }}_qid_with_nationality.csv"
+      - name: Validate and enrich Wikidata biography context
+        run: |
+          python -m py_compile scripts/photo-audit/validate_qid_biography.py
+          cd scripts/photo-audit
+          python -m unittest test_validate_qid_biography.py test_merge_catalog_nationality.py
+          cd ../..
+          python scripts/photo-audit/validate_qid_biography.py \
+            --input "source/resultado_${{ matrix.batch_id }}_qid_with_nationality.csv" \
+            --output "qid_biography_${{ matrix.batch_id }}.csv" \
+            --delay 1
+      - name: Upload biographical context
+        uses: actions/upload-artifact@v4
+        with:
+          name: qid-biography-${{ matrix.batch_id }}
+          path: qid_biography_${{ matrix.batch_id }}.csv
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,58 @@
+name: P2 identity review — unresolved players
+
+on:
+  push:
+    branches:
+      - feature/robot-auditoria-fotos
+    paths:
+      - '.github/workflows/qid-p2-unresolved-review.yml'
+      - 'scripts/photo-audit/qid-p2-unresolved-review.yml'
+      - 'scripts/photo-audit/p2_unresolved_candidates.csv'
+      - 'scripts/photo-audit/validate_qid_biography.py'
+      - 'scripts/photo-audit/catalog_nationality_snapshot.csv'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qid-p2-unresolved-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    name: Enrich P2 candidates for unresolved players
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/robot-auditoria-fotos
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Merge verified catalog nationality
+        run: |
+          python -m py_compile scripts/photo-audit/merge_catalog_nationality.py
+          python scripts/photo-audit/merge_catalog_nationality.py \
+            --input scripts/photo-audit/p2_unresolved_candidates.csv \
+            --snapshot scripts/photo-audit/catalog_nationality_snapshot.csv \
+            --output p2_unresolved_candidates_with_nationality.csv
+      - name: Run unit tests
+        run: |
+          cd scripts/photo-audit
+          python -m unittest test_validate_qid_biography.py test_merge_catalog_nationality.py
+      - name: Enrich P2 Wikidata candidates
+        run: |
+          python scripts/photo-audit/validate_qid_biography.py \
+            --input p2_unresolved_candidates_with_nationality.csv \
+            --output qid_biography_p2_unresolved.csv \
+            --priority P2_REVIEW_CONTEXT \
+            --delay 1
+      - name: Upload P2 review report
+        uses: actions/upload-artifact@v4
+        with:
+          name: qid-biography-p2-unresolved
+          path: qid_biography_p2_unresolved.csv
+          if-no-files-found: error
+          retention-days: 30
