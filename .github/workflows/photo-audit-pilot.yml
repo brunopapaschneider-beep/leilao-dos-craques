@@ -78,10 +78,10 @@ jobs:
       - name: Validate manual batch parameters
         if: github.event_name == 'workflow_dispatch'
         env:
-          BATCH_ID: ${{ env.BATCH_ID }}
-          INPUT_CSV: ${{ env.INPUT_CSV }}
-          BATCH_SIZE: ${{ env.BATCH_SIZE }}
-          DELAY: ${{ env.DELAY }}
+          BATCH_ID: ${{ inputs.batch_id || 'lote-07' }}
+          INPUT_CSV: ${{ inputs.input_csv || 'scripts/photo-audit/lote_07_100_jogadores.csv' }}
+          BATCH_SIZE: ${{ inputs.batch_size || '100' }}
+          DELAY: ${{ inputs.delay || '1.5' }}
         run: |
           python - <<'PY'
           import math
@@ -162,10 +162,10 @@ jobs:
       - name: Validate manual batch parameters
         if: github.event_name == 'workflow_dispatch'
         env:
-          BATCH_ID: ${{ env.BATCH_ID }}
-          INPUT_CSV: ${{ env.INPUT_CSV }}
-          BATCH_SIZE: ${{ env.BATCH_SIZE }}
-          DELAY: ${{ env.DELAY }}
+          BATCH_ID: ${{ inputs.batch_id || 'lote-07' }}
+          INPUT_CSV: ${{ inputs.input_csv || 'scripts/photo-audit/lote_07_100_jogadores.csv' }}
+          BATCH_SIZE: ${{ inputs.batch_size || '100' }}
+          DELAY: ${{ inputs.delay || '1.5' }}
         run: |
           python - <<'PY'
           import math
@@ -339,46 +339,4 @@ jobs:
             resultado_${{ matrix.batch_id }}_qid.csv
             .photo-audit-state/${{ matrix.batch_id }}/qid/checkpoint.json
           if-no-files-found: warn
-          retention-days: 30
-
-
-  qid-biography-all-batches:
-    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[run-photo-audit] EXECUTE_QID_BIOGRAPHY')
-    name: QID biography — ${{ matrix.batch_id }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        batch_id: [lote-01, lote-02, lote-03, lote-04, lote-05, lote-06, lote-07, lote-08]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Download source QID artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: sugestoes-${{ matrix.batch_id }}-qid
-          path: source
-          repository: ${{ github.repository }}
-          run-id: "49547862584"
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Validate and enrich Wikidata biography context
-        run: |
-          python -m py_compile scripts/photo-audit/validate_qid_biography.py
-          cd scripts/photo-audit
-          python -m unittest test_validate_qid_biography.py
-          cd ../..
-          python scripts/photo-audit/validate_qid_biography.py \
-            --input "source/resultado_${{ matrix.batch_id }}_qid.csv" \
-            --output "qid_biography_${{ matrix.batch_id }}.csv" \
-            --delay 1
-      - name: Upload biographical context
-        uses: actions/upload-artifact@v4
-        with:
-          name: qid-biography-${{ matrix.batch_id }}
-          path: qid_biography_${{ matrix.batch_id }}.csv
-          if-no-files-found: error
           retention-days: 30
