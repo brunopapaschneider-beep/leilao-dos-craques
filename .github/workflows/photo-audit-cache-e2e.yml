@@ -15,6 +15,11 @@ on:
         required: true
         default: "synthetic-checkpoint-v1"
         type: string
+      seed_run_id:
+        description: "Run ID da etapa seed; informe 0 na etapa seed e o ID retornado na etapa verify."
+        required: true
+        default: "0"
+        type: string
 
 permissions:
   contents: read
@@ -67,7 +72,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .cache-e2e
-          key: ${{ runner.os }}-photo-audit-cache-e2e-${{ inputs.cache_namespace }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ${{ runner.os }}-photo-audit-cache-e2e-${{ inputs.cache_namespace }}-${{ github.run_id }}
 
       - name: Restore previous run cache (verify only)
         if: inputs.stage == 'verify'
@@ -75,9 +80,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .cache-e2e
-          key: ${{ runner.os }}-photo-audit-cache-e2e-${{ inputs.cache_namespace }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ${{ runner.os }}-photo-audit-cache-e2e-${{ inputs.cache_namespace }}-
+          key: ${{ runner.os }}-photo-audit-cache-e2e-${{ inputs.cache_namespace }}-${{ inputs.seed_run_id }}
           fail-on-cache-miss: true
 
       - name: Verify restored checkpoint (verify only)
