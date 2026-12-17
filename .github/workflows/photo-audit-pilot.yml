@@ -7,6 +7,8 @@ on:
     paths:
       - "scripts/photo-audit/**"
       - ".github/workflows/photo-audit-pilot.yml"
+      - ".github/workflows/photo-audit-cache-e2e.yml"
+      - ".github/workflows/qid-biographical-context.yml"
   workflow_dispatch:
     inputs:
       batch_id:
