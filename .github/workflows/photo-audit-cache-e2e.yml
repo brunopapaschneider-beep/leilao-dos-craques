@@ -34,6 +34,22 @@ jobs:
     name: Cache E2E — ${{ inputs.stage }}
     runs-on: ubuntu-latest
     steps:
+      - name: Validate seed run ID (verify only)
+        if: inputs.stage == 'verify'
+        env:
+          SEED_RUN_ID: ${{ inputs.seed_run_id }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          value = os.environ["SEED_RUN_ID"]
+          if not re.fullmatch(r"[0-9]{5,20}", value):
+              raise SystemExit("seed_run_id deve ser o Run ID numérico exibido na execução seed.")
+          print("Run ID da execução seed validado.")
+          PY
+      - name: Print seed run ID (seed only)
+        if: inputs.stage == 'seed'
+        run: echo "SEED_RUN_ID=${{ github.run_id }}"
       - name: Create synthetic checkpoint (seed only)
         if: inputs.stage == 'seed'
         run: |
